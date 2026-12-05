@@ -1,0 +1,1559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScamSlayer05 — AI Scam Shield for Singapore</title>
+  <style>
+    :root {
+      --bg-dark: #070b14;
+      --panel-bg: rgba(15, 23, 42, 0.88);
+      --panel-border: rgba(148, 163, 184, 0.2);
+      --phone-bg: #f8fafc;
+      --phone-card: #ffffff;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --safe-bg: #ecfdf5;
+      --safe-fg: #065f46;
+      --safe-bd: #6ee7b7;
+      --warn-bg: #fffbeb;
+      --warn-fg: #92400e;
+      --warn-bd: #fcd34d;
+      --danger-bg: #fef2f2;
+      --danger-fg: #991b1b;
+      --danger-bd: #f87171;
+      --skip-bg: #f1f5f9;
+      --skip-fg: #475569;
+      --skip-bd: #cbd5e1;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: radial-gradient(circle at 20% 10%, #1e293b 0%, #070b14 70%);
+      color: #f8fafc;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 28px;
+      padding: 22px;
+      flex-wrap: wrap;
+    }
+
+    /* Presenter Control Panel (Laptop Side) */
+    .side-panel {
+      width: 380px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 22px;
+      padding: 18px 20px;
+      backdrop-filter: blur(14px);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    .brand-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .brand-title {
+      margin: 0;
+      font-size: 21px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .brand-sub {
+      margin: 0 0 12px;
+      font-size: 12.5px;
+      color: #cbd5e1;
+      line-height: 1.45;
+    }
+    .badge {
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 999px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .badge.mock { background: #854d0e; color: #fef08a; border: 1px solid #eab308; }
+    .badge.live { background: #065f46; color: #a7f3d0; border: 1px solid #10b981; }
+    .badge.neutral { background: #334155; color: #e2e8f0; }
+
+    /* PIN & Mode Box */
+    .security-box {
+      background: rgba(2, 6, 23, 0.65);
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 11px 12px;
+      margin-bottom: 14px;
+    }
+    .pin-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .pin-row input {
+      margin-bottom: 0;
+      flex: 1;
+      padding: 7px 10px;
+      font-size: 12.5px;
+    }
+    .btn-sm {
+      padding: 7px 12px;
+      border-radius: 9px;
+      border: 1px solid #475569;
+      background: #2563eb;
+      color: #fff;
+      font-weight: 700;
+      font-size: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-sm:hover { background: #1d4ed8; }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+    .pin-feedback {
+      font-size: 11px;
+      margin-top: 5px;
+      color: #94a3b8;
+    }
+    .pin-feedback.ok { color: #6ee7b7; }
+    .pin-feedback.err { color: #fca5a5; }
+
+    .section-card {
+      border-top: 1px solid rgba(148, 163, 184, 0.16);
+      padding-top: 12px;
+      margin-top: 12px;
+    }
+    .section-title {
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #93c5fd;
+      margin: 0 0 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    label {
+      display: block;
+      font-size: 11.5px;
+      color: #cbd5e1;
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+    input, textarea, select {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid #475569;
+      background: #0b1120;
+      color: #f8fafc;
+      font-size: 12.5px;
+      margin-bottom: 8px;
+      font-family: inherit;
+    }
+    textarea { resize: vertical; min-height: 56px; }
+    .btn {
+      width: 100%;
+      padding: 10px 14px;
+      border: none;
+      border-radius: 11px;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .btn:hover { background: var(--accent-hover); }
+    .btn.green { background: #059669; }
+    .btn.green:hover { background: #047857; }
+    .btn.red { background: #dc2626; }
+    .btn.red:hover { background: #b91c1c; }
+    .btn.secondary { background: #334155; }
+    .btn.secondary:hover { background: #475569; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .presets {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .preset-btn {
+      text-align: left;
+      padding: 8px 10px;
+      border-radius: 9px;
+      border: 1px solid #334155;
+      background: rgba(15, 23, 42, 0.9);
+      color: #e2e8f0;
+      font-size: 11.5px;
+      line-height: 1.35;
+      cursor: pointer;
+    }
+    .preset-btn:hover { border-color: #60a5fa; background: #1e293b; }
+    .preset-tag {
+      font-weight: 800;
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 99px;
+      margin-right: 4px;
+    }
+    .preset-tag.scam { background: #7f1d1d; color: #fecaca; }
+    .preset-tag.official { background: #1e3a8a; color: #bfdbfe; }
+    .preset-tag.safe { background: #064e3b; color: #a7f3d0; }
+
+    .caller-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #93c5fd;
+      text-decoration: none;
+    }
+    .caller-link:hover { text-decoration: underline; }
+
+    details.models-drawer {
+      margin-top: 12px;
+      font-size: 11px;
+      color: #94a3b8;
+      background: rgba(2, 6, 23, 0.5);
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+    details.models-drawer summary {
+      cursor: pointer;
+      font-weight: 700;
+      color: #cbd5e1;
+    }
+    .model-kv {
+      display: flex;
+      justify-content: space-between;
+      padding: 3px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.12);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 10.5px;
+    }
+
+    /* Phone-Shaped Android Concept Screen */
+    .phone-frame {
+      width: 400px;
+      height: 810px;
+      background: #090d16;
+      border-radius: 50px;
+      padding: 12px;
+      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.72), inset 0 0 0 2px #334155;
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+    .phone-screen {
+      flex: 1;
+      background: var(--phone-bg);
+      color: var(--text-main);
+      border-radius: 40px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+    .status-bar {
+      height: 34px;
+      padding: 8px 22px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+      color: #0f172a;
+      background: #ffffff;
+      position: relative;
+    }
+    .camera-hole {
+      width: 12px;
+      height: 12px;
+      background: #0f172a;
+      border-radius: 50%;
+      position: absolute;
+      left: 50%;
+      top: 10px;
+      transform: translateX(-50%);
+    }
+    .app-header {
+      padding: 8px 16px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      background: #ffffff;
+    }
+    .app-title {
+      font-size: 16px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      color: #0f172a;
+    }
+    .ws-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #94a3b8;
+    }
+    .ws-dot.connected { background: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2); }
+
+    .tabs {
+      display: flex;
+      background: #ffffff;
+      border-bottom: 1px solid var(--border);
+    }
+    .tab {
+      flex: 1;
+      padding: 11px 8px;
+      text-align: center;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-muted);
+      cursor: pointer;
+      border-bottom: 2.5px solid transparent;
+      position: relative;
+    }
+    .tab.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+    .tab-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #ef4444;
+      margin-left: 4px;
+      vertical-align: middle;
+    }
+
+    .phone-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* Live Call UI inside Phone */
+    .call-hero {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      color: #f8fafc;
+      border-radius: 18px;
+      padding: 13px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14);
+    }
+    .call-hero-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .caller-id-text {
+      font-size: 14.5px;
+      font-weight: 800;
+    }
+    .call-sub {
+      font-size: 11.5px;
+      color: #94a3b8;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .mic-pulse {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ef4444;
+      animation: pulse 1.1s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.45); opacity: 0.45; }
+    }
+    .call-phone-actions {
+      display: flex;
+      gap: 8px;
+    }
+    .call-phone-actions button {
+      flex: 1;
+      padding: 9px 10px;
+      border: none;
+      border-radius: 11px;
+      font-weight: 800;
+      font-size: 12.5px;
+      cursor: pointer;
+      color: #fff;
+    }
+
+    /* Emergency Red Scam Banner */
+    .scam-banner {
+      background: linear-gradient(135deg, #b91c1c 0%, #7f1d1d 100%);
+      color: #ffffff;
+      border: 2px solid #fca5a5;
+      border-radius: 18px;
+      padding: 13px 14px;
+      box-shadow: 0 10px 26px rgba(185, 28, 28, 0.42);
+      animation: alertShake 0.42s ease;
+    }
+    @keyframes alertShake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-4px); }
+      75% { transform: translateX(4px); }
+    }
+    .scam-banner-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 5px;
+    }
+    .scam-banner-title {
+      font-size: 15.5px;
+      font-weight: 900;
+      letter-spacing: -0.01em;
+    }
+    .scam-banner-body {
+      font-size: 13px;
+      line-height: 1.42;
+      color: #fee2e2;
+      margin-bottom: 9px;
+      font-weight: 500;
+    }
+    .scam-banner-meta {
+      font-size: 10px;
+      color: #fecaca;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      margin-bottom: 9px;
+    }
+    .scam-banner-btns {
+      display: flex;
+      gap: 8px;
+    }
+    .btn-hangup-now {
+      flex: 2;
+      background: #ffffff;
+      color: #991b1b;
+      border: none;
+      border-radius: 10px;
+      padding: 9px 10px;
+      font-weight: 900;
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+    .btn-replay-tts {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.18);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 10px;
+      padding: 9px 8px;
+      font-weight: 700;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+
+    /* Transcript Stream */
+    .transcript-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      flex: 1;
+      min-height: 180px;
+    }
+    .bubble-wrap {
+      display: flex;
+      flex-direction: column;
+      max-width: 90%;
+    }
+    .bubble-wrap.caller { align-self: flex-start; }
+    .bubble-wrap.me { align-self: flex-end; align-items: flex-end; }
+
+    .speaker-tag {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 3px;
+      padding: 0 4px;
+    }
+    .bubble {
+      padding: 10px 12px;
+      border-radius: 15px;
+      font-size: 13px;
+      line-height: 1.42;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
+    }
+    .bubble.caller {
+      background: #ffffff;
+      border: 1.5px solid var(--border);
+      border-top-left-radius: 4px;
+      color: #0f172a;
+    }
+    .bubble.caller.suspicious {
+      border-color: var(--warn-bd);
+      background: #fffdf5;
+    }
+    .bubble.caller.high_risk, .bubble.caller.scam {
+      border-color: #ef4444;
+      background: #fef2f2;
+    }
+    .bubble.me {
+      background: #dbeafe;
+      border: 1px solid #bfdbfe;
+      border-top-right-radius: 4px;
+      color: #1e3a8a;
+    }
+    .risk-chip {
+      margin-top: 4px;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 8px;
+      display: inline-block;
+      line-height: 1.3;
+    }
+    .risk-chip.checking { background: #f1f5f9; color: #475569; }
+    .risk-chip.safe { background: var(--safe-bg); color: var(--safe-fg); border: 1px solid var(--safe-bd); }
+    .risk-chip.suspicious, .risk-chip.warn { background: var(--warn-bg); color: var(--warn-fg); border: 1px solid var(--warn-bd); }
+    .risk-chip.high_risk, .risk-chip.scam { background: var(--danger-bg); color: var(--danger-fg); border: 1px solid var(--danger-bd); }
+
+    .interim-box {
+      font-size: 12px;
+      font-style: italic;
+      color: #475569;
+      background: #f1f5f9;
+      border: 1px dashed #94a3b8;
+      border-radius: 12px;
+      padding: 8px 11px;
+    }
+
+    /* Post-Call Report / Summary Card */
+    .post-card {
+      border-radius: 18px;
+      padding: 14px;
+      border: 1.5px solid var(--border);
+      background: #ffffff;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+    }
+    .post-card.scam {
+      background: #fef2f2;
+      border-color: #f87171;
+      color: #7f1d1d;
+    }
+    .post-card.official {
+      background: #eff6ff;
+      border-color: #93c5fd;
+      color: #1e3a8a;
+    }
+    .post-card h3 {
+      margin: 0 0 6px;
+      font-size: 15px;
+      font-weight: 900;
+    }
+    .post-card p {
+      margin: 0 0 8px;
+      font-size: 12.5px;
+      line-height: 1.42;
+    }
+    .post-list {
+      margin: 6px 0 10px;
+      padding-left: 18px;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .post-list li { margin-bottom: 4px; }
+    .normal-ended-note {
+      text-align: center;
+      font-size: 12px;
+      color: var(--text-muted);
+      padding: 8px;
+    }
+
+    /* SMS Shield Tab */
+    .sms-bubble {
+      background: var(--phone-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px 14px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+    }
+    .sms-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+      font-weight: 600;
+    }
+    .sms-sender { color: #0f172a; font-size: 13px; font-weight: 800; }
+    .sms-text {
+      font-size: 13px;
+      line-height: 1.45;
+      color: #1e293b;
+      word-break: break-word;
+    }
+    .tiles-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 9px;
+    }
+    .tile {
+      background: var(--phone-card);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-height: 112px;
+      transition: all 0.2s ease;
+    }
+    .tile.full-span { grid-column: 1 / -1; min-height: auto; }
+    .tile.safe { background: var(--safe-bg); border-color: var(--safe-bd); color: var(--safe-fg); }
+    .tile.warn { background: var(--warn-bg); border-color: var(--warn-bd); color: var(--warn-fg); }
+    .tile.danger { background: var(--danger-bg); border-color: var(--danger-bd); color: var(--danger-fg); }
+    .tile.skipped { background: var(--skip-bg); border-color: var(--skip-bd); color: var(--skip-fg); }
+    .tile-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .tile-title {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .tile-pill {
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.08);
+    }
+    .tile-summary {
+      font-size: 12px;
+      line-height: 1.38;
+      flex: 1;
+    }
+    .tile-model {
+      font-size: 9.5px;
+      opacity: 0.78;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+    }
+    .verdict-headline { font-size: 14.5px; font-weight: 900; }
+    .verdict-advice { font-size: 12px; line-height: 1.42; }
+
+    .gesture-bar {
+      height: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--phone-bg);
+    }
+    .gesture-pill {
+      width: 110px;
+      height: 4px;
+      border-radius: 999px;
+      background: #94a3b8;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <!-- Laptop Presenter Control Panel -->
+  <aside class="side-panel">
+    <div class="brand-row">
+      <h1 class="brand-title">🛡️ ScamSlayer05</h1>
+      <span id="mode-badge" class="badge mock">MOCK MODE</span>
+    </div>
+    <p class="brand-sub">
+      Concept Android AI Scam Shield for Singapore seniors (S$913M lost in 2025).
+      <strong>You speak as the Caller</strong> on the laptop mic; <strong>AI plays Auntie Mei</strong>.
+    </p>
+
+    <!-- DEMO_PIN + MOCK_MODE Controls -->
+    <div class="security-box">
+      <label for="demo-pin-input">Demo PIN (protects Gemini API credits)</label>
+      <div class="pin-row">
+        <input id="demo-pin-input" type="password" placeholder="Enter DEMO_PIN to unlock Live AI" autocomplete="off" />
+        <button class="btn-sm" id="unlock-pin-btn">Unlock Live</button>
+      </div>
+      <div class="toggle-row">
+        <span>Force <strong>MOCK_MODE</strong> (zero credits)</span>
+        <input type="checkbox" id="force-mock-toggle" style="width:auto; margin:0;" />
+      </div>
+      <div id="pin-feedback" class="pin-feedback">Without PIN, app safely runs in Mock Mode.</div>
+    </div>
+
+    <!-- Live Call Presenter Controls -->
+    <div class="section-card" style="margin-top:0; border-top:none; padding-top:0;">
+      <div class="section-title">
+        <span>1. Live Call Simulator (Laptop Mic)</span>
+        <span id="mic-state-label" style="color:#94a3b8; font-weight:600; text-transform:none;">Idle</span>
+      </div>
+
+      <label for="caller-select">Simulated Incoming Caller ID</label>
+      <select id="caller-select">
+        <option value="+65 8912 3401 (Unknown Caller)">+65 8912 3401 (Unknown Caller)</option>
+        <option value="+65 6357 7000 (Tan Tock Seng Clinic)">+65 6357 7000 (Tan Tock Seng Clinic)</option>
+        <option value="Ah Boy (+65 9123 8888)">Ah Boy (+65 9123 8888)</option>
+      </select>
+
+      <div class="btn-row">
+        <button class="btn green" id="panel-start-call">🎙️ Start Call (Mic)</button>
+        <button class="btn red" id="panel-end-call" disabled>End Call</button>
+      </div>
+
+      <label for="manual-caller-line">Or send / test a Caller line directly:</label>
+      <div class="pin-row">
+        <input id="manual-caller-line" placeholder="Type what the Caller says..." />
+        <button class="btn-sm" id="send-caller-line-btn">Speak</button>
+      </div>
+
+      <div class="presets">
+        <button class="preset-btn call-preset" data-caller="+65 8912 3401 (Unknown Caller)" data-line="Hello Mdm Tan, this is Inspector Lim from Singapore Police Force Anti-Scam Command.">
+          <span class="preset-tag scam">SCAM 1</span> "Inspector Lim from Singapore Police Force..."
+        </button>
+        <button class="preset-btn call-preset" data-caller="+65 8912 3401 (Unknown Caller)" data-line="Your DBS bank account is linked to money laundering. Read me your Singpass 6-digit OTP right now or officers will arrest you!">
+          <span class="preset-tag scam">SCAM 2 ( red alert + TTS )</span> "Read me your Singpass OTP now or arrest!"
+        </button>
+        <button class="preset-btn call-preset" data-caller="+65 6357 7000 (Tan Tock Seng Clinic)" data-line="Hello Mdm Tan, this is Tan Tock Seng Hospital Outpatient Clinic reminding you of your cardiology appointment tomorrow at 10:30 AM at Clinic B2. Please bring your NRIC and Pioneer Generation card. No payment is needed over the phone.">
+          <span class="preset-tag official">OFFICIAL</span> Hospital reminder (post-call action items)
+        </button>
+        <button class="preset-btn call-preset" data-caller="Ah Boy (+65 9123 8888)" data-line="Hi Mum! I am at Tiong Bahru Market buying boneless chicken rice for dinner, see you at 7pm!">
+          <span class="preset-tag safe">NORMAL</span> Family call (no post-call card)
+        </button>
+      </div>
+    </div>
+
+    <!-- SMS Quick Trigger + /caller Link -->
+    <div class="section-card">
+      <div class="section-title">
+        <span>2. SMS Shield</span>
+        <a class="caller-link" id="open-caller-link" href="/caller" target="_blank">Open /caller page &rarr;</a>
+      </div>
+      <div class="presets">
+        <button class="preset-btn sms-preset" data-sender="+65 8123 4567" data-text="URGENT: Your DBS account is suspended. Verify via Singpass within 24 hours at https://dbs-sg-verify.xyz/login">
+          <span class="preset-tag scam">URL SCAM</span> Fake DBS + Link Agent (`dbs-sg-verify.xyz`)
+        </button>
+        <button class="preset-btn sms-preset" data-sender="SPF-ALERT" data-text="Singapore Police Force: An arrest warrant has been issued under your NRIC. Call +65 8899 1122 immediately.">
+          <span class="preset-tag scam">NO URL</span> Fake SPF Warrant (Link Agent skipped)
+        </button>
+        <button class="preset-btn sms-preset" data-sender="Auntie Ling" data-text="Morning Mei! Are we meeting at Tiong Bahru Market for kopi at 10am?">
+          <span class="preset-tag safe">SAFE</span> Normal Friend SMS
+        </button>
+      </div>
+    </div>
+
+    <details class="models-drawer">
+      <summary>Cheapest-Model-Per-Job Routing (config.py)</summary>
+      <div id="models-list" style="margin-top:6px;"></div>
+    </details>
+  </aside>
+
+  <!-- Phone-Shaped Screen (Auntie Mei's Android Phone) -->
+  <main class="phone-frame">
+    <div class="phone-screen">
+      <div class="status-bar">
+        <span id="clock">12:30</span>
+        <div class="camera-hole"></div>
+        <span>5G &bull; 96%</span>
+      </div>
+
+      <div class="app-header">
+        <div class="app-title">
+          <span class="ws-dot" id="ws-dot" title="Realtime connection"></span>
+          <span>ScamSlayer05</span>
+        </div>
+        <span id="phone-mode" class="badge mock">MOCK MODE</span>
+      </div>
+
+      <div class="tabs">
+        <div class="tab active" data-tab="call">
+          📞 Live Call
+        </div>
+        <div class="tab" data-tab="sms">
+          💬 SMS Shield <span id="sms-unread-dot" class="tab-dot hidden"></span>
+        </div>
+      </div>
+
+      <!-- TAB 1: LIVE CALL -->
+      <div class="phone-body" id="tab-call">
+        <div class="call-hero">
+          <div class="call-hero-top">
+            <div>
+              <div class="caller-id-text" id="phone-caller-id">+65 8912 3401 (Unknown)</div>
+              <div class="call-sub" id="phone-call-status">
+                <span>Protected by ScamSlayer05 &bull; Ready</span>
+              </div>
+            </div>
+            <span id="call-timer" class="badge neutral">00:00</span>
+          </div>
+          <div class="call-phone-actions">
+            <button id="phone-start-btn" style="background:#059669;">Answer / Start Call</button>
+            <button id="phone-end-btn" style="background:#dc2626;" disabled>End Call</button>
+          </div>
+        </div>
+
+        <!-- RED SCAM WARNING BANNER -->
+        <div id="scam-banner" class="scam-banner hidden">
+          <div class="scam-banner-head">
+            <span class="scam-banner-title" id="banner-title">🚨 SCAM CALL DETECTED</span>
+          </div>
+          <div class="scam-banner-body" id="banner-body">
+            Hang up immediately! Government officials and banks NEVER ask for OTPs, Singpass, or money transfers.
+          </div>
+          <div class="scam-banner-meta" id="banner-meta"></div>
+          <div class="scam-banner-btns">
+            <button class="btn-hangup-now" id="banner-hangup-btn">⛔ End &amp; Block Call</button>
+            <button class="btn-replay-tts" id="banner-replay-btn">🔊 Replay Voice</button>
+          </div>
+        </div>
+
+        <!-- POST-CALL CARD (Scam Report Card OR Official Summary; hidden for normal calls) -->
+        <div id="post-call-container" class="hidden"></div>
+
+        <!-- LIVE TRANSCRIPT -->
+        <div class="transcript-list" id="transcript-list">
+          <div class="interim-box" style="font-style:normal; text-align:center;">
+            Tap <strong>Start Call (Mic)</strong> and speak as the caller (or click a preset on the left).<br />
+            Auntie Mei will answer while ScamSlayer05 checks every caller line live.
+          </div>
+        </div>
+
+        <div id="interim-caption" class="interim-box hidden"></div>
+      </div>
+
+      <!-- TAB 2: SMS SHIELD -->
+      <div class="phone-body hidden" id="tab-sms">
+        <div class="sms-bubble">
+          <div class="sms-meta">
+            <span class="sms-sender" id="view-sender">Waiting for SMS...</span>
+            <span>Incoming SMS</span>
+          </div>
+          <div class="sms-text" id="view-text">
+            Open <strong>/caller</strong> on a phone (or tap an SMS preset on the left) to run parallel scam checks.
+          </div>
+        </div>
+
+        <div class="tiles-grid">
+          <div class="tile" id="tile-patterns">
+            <div class="tile-head">
+              <span class="tile-title">Scam Patterns</span>
+              <span class="tile-pill" id="pill-patterns">IDLE</span>
+            </div>
+            <div class="tile-summary" id="sum-patterns">Checks urgency, arrest threats, and OTP/Singpass lures.</div>
+            <div class="tile-model" id="mod-patterns">gemini-3.5-flash-lite</div>
+          </div>
+
+          <div class="tile" id="tile-impersonation">
+            <div class="tile-head">
+              <span class="tile-title">Impersonation</span>
+              <span class="tile-pill" id="pill-impersonation">IDLE</span>
+            </div>
+            <div class="tile-summary" id="sum-impersonation">Checks fake gov.sg, SPF, MAS, or Singapore bank IDs.</div>
+            <div class="tile-model" id="mod-impersonation">gemini-3.5-flash-lite</div>
+          </div>
+
+          <div class="tile full-span" id="tile-links">
+            <div class="tile-head">
+              <span class="tile-title">Link Check (Managed Agent)</span>
+              <span class="tile-pill" id="pill-links">IDLE</span>
+            </div>
+            <div class="tile-summary" id="sum-links">Runs sandboxed Antigravity agent ONLY when SMS contains a link.</div>
+            <div class="tile-model" id="mod-links">antigravity-preview-09-2026</div>
+          </div>
+
+          <div class="tile full-span" id="tile-verdict">
+            <div class="tile-head">
+              <span class="tile-title">Final Verdict</span>
+              <span class="tile-pill" id="pill-verdict">IDLE</span>
+            </div>
+            <div class="verdict-headline" id="verdict-headline">Ready</div>
+            <div class="verdict-advice" id="verdict-advice">Waiting for an incoming SMS to analyze.</div>
+            <div class="tile-model" id="mod-verdict">gemini-4-carbon</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="gesture-bar">
+        <div class="gesture-pill"></div>
+      </div>
+    </div>
+  </main>
+
+  <audio id="warning-audio-player" preload="auto"></audio>
+
+  <script>
+    // --- State ---
+    let savedPin = sessionStorage.getItem("scamslayer_pin") || "";
+    let forceMock = sessionStorage.getItem("scamslayer_force_mock") === "true";
+    let appConfig = { mock_mode: true, pin_unlocked: false, models: {} };
+    let activeTab = "call";
+
+    // Call state
+    let callWs = null;
+    let callActive = false;
+    let callSeconds = 0;
+    let callTimerInterval = null;
+    let audioCtx = null;
+    let mediaStream = null;
+    let processorNode = null;
+    let speechRec = null;
+    let isPlayingWarning = false;
+    let lastWarningPayload = null;
+
+    // Elements
+    const modeBadge = document.getElementById("mode-badge");
+    const phoneMode = document.getElementById("phone-mode");
+    const pinInput = document.getElementById("demo-pin-input");
+    const forceMockToggle = document.getElementById("force-mock-toggle");
+    const pinFeedback = document.getElementById("pin-feedback");
+    const wsDot = document.getElementById("ws-dot");
+    const warningAudioEl = document.getElementById("warning-audio-player");
+
+    pinInput.value = savedPin;
+    forceMockToggle.checked = forceMock;
+
+    function updateClock() {
+      const now = new Date();
+      document.getElementById("clock").textContent =
+        String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+    }
+    updateClock();
+    setInterval(updateClock, 15000);
+
+    function updateCallerLink() {
+      const link = document.getElementById("open-caller-link");
+      link.href = savedPin && !forceMock ? `/caller#pin=${encodeURIComponent(savedPin)}` : "/caller";
+    }
+
+    function renderConfigUI(cfg) {
+      appConfig = cfg;
+      const isMock = cfg.mock_mode;
+      modeBadge.textContent = isMock ? "MOCK MODE" : "LIVE GEMINI API";
+      modeBadge.className = "badge " + (isMock ? "mock" : "live");
+      phoneMode.textContent = isMock ? "MOCK MODE" : "LIVE AI";
+      phoneMode.className = "badge " + (isMock ? "mock" : "live");
+
+      if (cfg.pin_unlocked && !forceMock && !cfg.server_mock_mode) {
+        pinFeedback.textContent = "PIN verified — Live Gemini models active.";
+        pinFeedback.className = "pin-feedback ok";
+      } else if (forceMock) {
+        pinFeedback.textContent = "Force MOCK_MODE enabled — $0 credits used.";
+        pinFeedback.className = "pin-feedback";
+      } else if (cfg.server_mock_mode || !cfg.has_api_key) {
+        pinFeedback.textContent = "Server is configured in MOCK_MODE.";
+        pinFeedback.className = "pin-feedback";
+      } else {
+        pinFeedback.textContent = "Locked to Mock Mode — enter DEMO_PIN for Live AI.";
+        pinFeedback.className = "pin-feedback";
+      }
+
+      const modelsEl = document.getElementById("models-list");
+      if (cfg.models) {
+        modelsEl.innerHTML = Object.entries(cfg.models)
+          .map(([k, v]) => `<div class="model-kv"><span>${k}</span><span>${v}</span></div>`)
+          .join("");
+      }
+      updateCallerLink();
+    }
+
+    async function refreshConfig() {
+      const headers = {};
+      if (savedPin) headers["X-Demo-Pin"] = savedPin;
+      const res = await fetch(`/api/config?force_mock=${forceMock}`, { headers });
+      const cfg = await res.json();
+      renderConfigUI(cfg);
+      syncPhoneWsMode();
+    }
+
+    document.getElementById("unlock-pin-btn").addEventListener("click", async () => {
+      const candidate = pinInput.value.trim();
+      const res = await fetch("/api/pin/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin: candidate, force_mock: forceMock }),
+      });
+      const data = await res.json();
+      if (data.valid) {
+        savedPin = candidate;
+        sessionStorage.setItem("scamslayer_pin", savedPin);
+        renderConfigUI(data.config);
+        syncPhoneWsMode();
+      } else {
+        savedPin = "";
+        sessionStorage.removeItem("scamslayer_pin");
+        renderConfigUI(data.config);
+        pinFeedback.textContent = "Incorrect DEMO_PIN — staying in Mock Mode.";
+        pinFeedback.className = "pin-feedback err";
+      }
+    });
+
+    forceMockToggle.addEventListener("change", () => {
+      forceMock = forceMockToggle.checked;
+      sessionStorage.setItem("scamslayer_force_mock", String(forceMock));
+      refreshConfig();
+    });
+
+    // --- Tab Switching ---
+    function switchTab(target) {
+      activeTab = target;
+      document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === target));
+      document.getElementById("tab-call").classList.toggle("hidden", target !== "call");
+      document.getElementById("tab-sms").classList.toggle("hidden", target !== "sms");
+      if (target === "sms") {
+        document.getElementById("sms-unread-dot").classList.add("hidden");
+      }
+    }
+    document.querySelectorAll(".tab").forEach(tab => {
+      tab.addEventListener("click", () => switchTab(tab.dataset.tab));
+    });
+
+    // --- SMS Shield WebSocket (/ws/phone) ---
+    let phoneWs = null;
+    function syncPhoneWsMode() {
+      if (phoneWs && phoneWs.readyState === WebSocket.OPEN) {
+        phoneWs.send(JSON.stringify({ type: "sync_mode", pin: savedPin, force_mock: forceMock }));
+      }
+    }
+
+    function resetSmsTiles(sender, text) {
+      document.getElementById("view-sender").textContent = sender;
+      document.getElementById("view-text").textContent = text;
+      ["patterns", "impersonation", "links", "verdict"].forEach(name => {
+        const el = document.getElementById("tile-" + name);
+        el.className = "tile" + (name === "links" || name === "verdict" ? " full-span" : "");
+        document.getElementById("pill-" + name).textContent = "CHECKING...";
+      });
+      document.getElementById("sum-patterns").textContent = "Scanning text patterns...";
+      document.getElementById("sum-impersonation").textContent = "Checking sender ID...";
+      document.getElementById("sum-links").textContent = "Checking for URLs...";
+      document.getElementById("verdict-headline").textContent = "Synthesizing...";
+      document.getElementById("verdict-advice").textContent = "Running parallel checks...";
+    }
+
+    function applySmsTileUpdate(tile) {
+      const name = tile.tile;
+      const el = document.getElementById("tile-" + name);
+      if (!el) return;
+      const spanClass = (name === "links" || name === "verdict") ? " full-span" : "";
+      el.className = `tile${spanClass} ${tile.status || ""}`;
+      document.getElementById("mod-" + name).textContent = tile.model || "";
+
+      if (name === "verdict") {
+        document.getElementById("pill-verdict").textContent = `${tile.verdict} (${tile.risk_score}%)`;
+        document.getElementById("verdict-headline").textContent = tile.headline || "";
+        document.getElementById("verdict-advice").textContent = tile.advice || "";
+      } else {
+        document.getElementById("pill-" + name).textContent = (tile.status || "done").toUpperCase();
+        document.getElementById("sum-" + name).textContent = tile.summary || "";
+      }
+    }
+
+    function connectPhoneWs() {
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      phoneWs = new WebSocket(`${proto}//${location.host}/ws/phone`);
+      phoneWs.onopen = () => {
+        wsDot.classList.add("connected");
+        syncPhoneWsMode();
+      };
+      phoneWs.onclose = () => {
+        wsDot.classList.remove("connected");
+        setTimeout(connectPhoneWs, 1500);
+      };
+      phoneWs.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "config_state") {
+          renderConfigUI(msg.data);
+        } else if (msg.type === "sms_incoming") {
+          resetSmsTiles(msg.data.sender, msg.data.text);
+          if (!callActive) {
+            switchTab("sms");
+          } else if (activeTab !== "sms") {
+            document.getElementById("sms-unread-dot").classList.remove("hidden");
+          }
+        } else if (msg.type === "sms_tile") {
+          applySmsTileUpdate(msg.data);
+        }
+      };
+    }
+    connectPhoneWs();
+
+    function triggerSmsCheck(sender, text) {
+      switchTab("sms");
+      if (phoneWs && phoneWs.readyState === WebSocket.OPEN) {
+        phoneWs.send(JSON.stringify({
+          type: "check_sms",
+          sender,
+          text,
+          pin: savedPin,
+          force_mock: forceMock,
+        }));
+      }
+    }
+
+    document.querySelectorAll(".sms-preset").forEach(btn => {
+      btn.addEventListener("click", () => {
+        triggerSmsCheck(btn.dataset.sender, btn.dataset.text);
+      });
+    });
+
+    // --- Live Call Engine (/ws/call + Mic PCM / Mock WebSpeech + Echo Gate) ---
+    function formatTime(sec) {
+      return String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0");
+    }
+
+    function setCallButtonsState(active) {
+      callActive = active;
+      document.getElementById("panel-start-call").disabled = active;
+      document.getElementById("phone-start-btn").disabled = active;
+      document.getElementById("panel-end-call").disabled = !active;
+      document.getElementById("phone-end-btn").disabled = !active;
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement("div");
+      div.textContent = str || "";
+      return div.innerHTML;
+    }
+
+    function appendTranscriptLine(line) {
+      const list = document.getElementById("transcript-list");
+      const wrap = document.createElement("div");
+      wrap.className = `bubble-wrap ${line.speaker}`;
+      wrap.id = `line-wrap-${line.id}`;
+
+      let riskHtml = "";
+      if (line.speaker === "caller") {
+        riskHtml = `<div class="risk-chip checking" id="risk-chip-${line.id}">Checking risk (Flash-Lite)...</div>`;
+      }
+
+      wrap.innerHTML = `
+        <div class="speaker-tag">${escapeHtml(line.speaker_label)}</div>
+        <div class="bubble ${line.speaker}" id="bubble-${line.id}">${escapeHtml(line.text)}</div>
+        ${riskHtml}
+      `;
+      list.appendChild(wrap);
+      const phoneBody = document.getElementById("tab-call");
+      phoneBody.scrollTop = phoneBody.scrollHeight;
+    }
+
+    function updateLineRisk(data) {
+      const chip = document.getElementById(`risk-chip-${data.line_id}`);
+      const bubble = document.getElementById(`bubble-${data.line_id}`);
+      if (!chip || !bubble) return;
+
+      const level = data.risk_level || "safe";
+      bubble.className = `bubble caller ${level}`;
+      chip.className = `risk-chip ${level}`;
+
+      if (data.stage === "flash_lite") {
+        const label = level === "safe" ? "SAFE" : level === "high_risk" ? "HIGH RISK → Confirming..." : "SUSPICIOUS → Confirming...";
+        chip.textContent = `${label} • ${data.reason || ""} [${data.model}]`;
+      } else if (data.stage === "flash_confirm") {
+        if (data.is_scam) {
+          chip.textContent = `🚨 CONFIRMED SCAM (${data.scam_type || "Scam"}) • ${data.reason || ""} [${data.model}]`;
+        } else {
+          const tag = level === "safe" ? "VERIFIED SAFE" : "CAUTION";
+          chip.textContent = `${tag} • ${data.reason || ""} [${data.model}]`;
+        }
+      }
+    }
+
+    function showScamBanner(data) {
+      const banner = document.getElementById("scam-banner");
+      document.getElementById("banner-title").textContent = "🚨 " + (data.banner_title || "SCAM CALL DETECTED");
+      document.getElementById("banner-body").textContent = data.banner_body || "";
+      document.getElementById("banner-meta").textContent =
+        `Confirmed: ${data.model_confirm} | Voice Warning: ${data.model_tts}`;
+      banner.classList.remove("hidden");
+      document.getElementById("tab-call").scrollTop = 0;
+    }
+
+    async function playWarningAudio(payload) {
+      lastWarningPayload = payload;
+      isPlayingWarning = true;
+      try {
+        if (payload.audio_b64) {
+          warningAudioEl.src = `data:${payload.mime || "audio/wav"};base64,${payload.audio_b64}`;
+          await warningAudioEl.play().catch(() => {});
+          await new Promise(resolve => {
+            warningAudioEl.onended = resolve;
+            warningAudioEl.onerror = resolve;
+            setTimeout(resolve, 7500);
+          });
+        }
+        if (payload.use_browser_tts && "speechSynthesis" in window && payload.text) {
+          window.speechSynthesis.cancel();
+          await new Promise(resolve => {
+            const utter = new SpeechSynthesisUtterance(payload.text);
+            utter.rate = 1.02;
+            utter.pitch = 1.05;
+            utter.onend = resolve;
+            utter.onerror = resolve;
+            window.speechSynthesis.speak(utter);
+            setTimeout(resolve, 8000);
+          });
+        }
+      } finally {
+        setTimeout(() => { isPlayingWarning = false; }, 350);
+      }
+    }
+
+    document.getElementById("banner-replay-btn").addEventListener("click", () => {
+      if (lastWarningPayload) playWarningAudio(lastWarningPayload);
+    });
+
+    function renderPostCall(data) {
+      const container = document.getElementById("post-call-container");
+      container.innerHTML = "";
+
+      if (!data.show_card || data.outcome === "normal") {
+        // Requirement: show nothing intrusive for normal calls!
+        container.innerHTML = `<div class="normal-ended-note">Call ended &bull; Normal conversation (no report card needed)</div>`;
+        container.classList.remove("hidden");
+        return;
+      }
+
+      if (data.outcome === "scam") {
+        const flags = (data.red_flags || []).map(f => `<li>${escapeHtml(f)}</li>`).join("");
+        const actions = (data.action_items || []).map(a => `<li>${escapeHtml(a)}</li>`).join("");
+        container.innerHTML = `
+          <div class="post-card scam">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <span class="badge" style="background:#991b1b; color:#fff;">SCAM REPORT CARD &bull; ${data.risk_score}/100</span>
+              <span style="font-size:10px; font-family:monospace;">${escapeHtml(data.model)}</span>
+            </div>
+            <h3>${escapeHtml(data.headline || "Scam Call Blocked")}</h3>
+            <p><strong>Type:</strong> ${escapeHtml(data.scam_type || "Impersonation Scam")}</p>
+            <p>${escapeHtml(data.summary)}</p>
+            ${flags ? `<strong>Red Flags Detected:</strong><ul class="post-list">${flags}</ul>` : ""}
+            ${actions ? `<strong>What To Do Next:</strong><ul class="post-list">${actions}</ul>` : ""}
+            <button class="btn red" onclick="this.textContent='✓ Reported to ScamShield (1799) & Number Blocked'; this.disabled=true;">
+              Report to ScamShield 1799 &amp; Block Number
+            </button>
+          </div>
+        `;
+      } else if (data.outcome === "official") {
+        const actions = (data.action_items || [])
+          .map(a => `<li style="list-style:none; margin-left:-14px;"><label style="color:#1e3a8a; font-weight:600; display:flex; gap:6px; align-items:flex-start;"><input type="checkbox" style="width:auto; margin-top:2px;" /> <span>${escapeHtml(a)}</span></label></li>`)
+          .join("");
+        container.innerHTML = `
+          <div class="post-card official">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <span class="badge" style="background:#1d4ed8; color:#fff;">OFFICIAL CALL SUMMARY</span>
+              <span style="font-size:10px; font-family:monospace;">${escapeHtml(data.model)}</span>
+            </div>
+            <h3>${escapeHtml(data.headline || "Official Call Summary")}</h3>
+            <p><strong>Organization:</strong> ${escapeHtml(data.organization || "Public Service")}</p>
+            <p>${escapeHtml(data.summary)}</p>
+            ${actions ? `<strong>Action Items Checklist:</strong><ul class="post-list">${actions}</ul>` : ""}
+          </div>
+        `;
+      }
+      container.classList.remove("hidden");
+      document.getElementById("tab-call").scrollTop = 0;
+    }
+
+    // Downsample Float32 audio buffer to 16000Hz Int16 PCM base64
+    function floatTo16kHzPcmBase64(float32Array, inputSampleRate) {
+      const targetRate = 16000;
+      const ratio = inputSampleRate / targetRate;
+      const outLength = Math.floor(float32Array.length / ratio);
+      const int16 = new Int16Array(outLength);
+      for (let i = 0; i < outLength; i++) {
+        const idx = Math.floor(i * ratio);
+        const s = Math.max(-1, Math.min(1, float32Array[idx]));
+        int16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+      }
+      const bytes = new Uint8Array(int16.buffer);
+      let binary = "";
+      for (let i = 0; i < bytes.byteLength; i++) {
+        binary += String.fromCharCode(bytes[i]);
+      }
+      return btoa(binary);
+    }
+
+    function startBrowserSpeechRecognition() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        document.getElementById("mic-state-label").textContent = "Use preset/text (WebSpeech N/A)";
+        return;
+      }
+      if (speechRec) {
+        try { speechRec.stop(); } catch (_) {}
+      }
+      speechRec = new SR();
+      speechRec.continuous = true;
+      speechRec.interimResults = true;
+      speechRec.lang = "en-SG";
+
+      speechRec.onresult = (event) => {
+        if (!callActive || isPlayingWarning) return;
+        let interim = "";
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const transcript = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            if (callWs && callWs.readyState === WebSocket.OPEN && transcript.trim()) {
+              callWs.send(JSON.stringify({ type: "caller_utterance", text: transcript.trim() }));
+            }
+          } else {
+            interim += transcript;
+          }
+        }
+        if (callWs && callWs.readyState === WebSocket.OPEN) {
+          callWs.send(JSON.stringify({ type: "caller_interim", text: interim }));
+        }
+      };
+
+      speechRec.onend = () => {
+        if (callActive && speechRec) {
+          try { speechRec.start(); } catch (_) {}
+        }
+      };
+      try {
+        speechRec.start();
+        document.getElementById("mic-state-label").textContent = "Mic Live (Browser STT)";
+      } catch (_) {}
+    }
+
+    async function startLivePcmMicStream() {
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        });
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+        const source = audioCtx.createMediaStreamSource(mediaStream);
+        processorNode = audioCtx.createScriptProcessor(4096, 1, 1);
+
+        let hadSpeech = false;
+        let silenceSince = 0;
+
+        processorNode.onaudioprocess = (e) => {
+          if (!callActive || isPlayingWarning || !callWs || callWs.readyState !== WebSocket.OPEN) return;
+          const input = e.inputBuffer.getChannelData(0);
+          let sumSq = 0;
+          for (let i = 0; i < input.length; i++) sumSq += input[i] * input[i];
+          const rms = Math.sqrt(sumSq / input.length);
+
+          const b64 = floatTo16kHzPcmBase64(input, audioCtx.sampleRate);
+          callWs.send(JSON.stringify({ type: "audio_chunk", data: b64 }));
+
+          const now = performance.now();
+          if (rms > 0.016) {
+            hadSpeech = true;
+            silenceSince = 0;
+          } else if (hadSpeech) {
+            if (!silenceSince) silenceSince = now;
+            else if (now - silenceSince > 1050) {
+              hadSpeech = false;
+              silenceSince = 0;
+              callWs.send(JSON.stringify({ type: "audio_commit" }));
+            }
+          }
+        };
+
+        source.connect(processorNode);
+        processorNode.connect(audioCtx.destination);
+        document.getElementById("mic-state-label").textContent = "Mic Streaming (gemini-3.5-transcribe-live)";
+      } catch (err) {
+        // Fallback to browser SpeechRecognition if getUserMedia fails
+        startBrowserSpeechRecognition();
+      }
+    }
+
+    function stopMicCapture() {
+      if (speechRec) {
+        const ref = speechRec;
+        speechRec = null;
+        try { ref.stop(); } catch (_) {}
+      }
+      if (processorNode) {
+        try { processorNode.disconnect(); } catch (_) {}
+        processorNode = null;
+      }
+      if (audioCtx) {
+        try { audioCtx.close(); } catch (_) {}
+        audioCtx = null;
+      }
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+        mediaStream = null;
+      }
+      document.getElementById("mic-state-label").textContent = "Idle";
+    }
+
+    async function startCall(callerOverride, withMic = true) {
+      switchTab("call");
+      const caller = callerOverride || document.getElementById("caller-select").value;
+      document.getElementById("phone-caller-id").textContent = caller;
+      document.getElementById("transcript-list").innerHTML = "";
+      document.getElementById("scam-banner").classList.add("hidden");
+      document.getElementById("post-call-container").classList.add("hidden");
+      document.getElementById("interim-caption").classList.add("hidden");
+
+      if (callWs) {
+        try { callWs.close(); } catch (_) {}
+      }
+
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      callWs = new WebSocket(`${proto}//${location.host}/ws/call`);
+
+      await new Promise((resolve) => {
+        callWs.onopen = resolve;
+        callWs.onerror = resolve;
+      });
+
+      setCallButtonsState(true);
+      callSeconds = 0;
+      document.getElementById("call-timer").textContent = "00:00";
+      clearInterval(callTimerInterval);
+      callTimerInterval = setInterval(() => {
+        callSeconds++;
+        document.getElementById("call-timer").textContent = formatTime(callSeconds);
+      }, 1000);
+
+      document.getElementById("phone-call-status").innerHTML =
+        `<span class="mic-pulse"></span><span>In Call &bull; ScamSlayer05 Listening Live</span>`;
+
+      callWs.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "call_started") {
+          const useMock = msg.data.mock;
+          if (withMic) {
+            if (useMock) startBrowserSpeechRecognition();
+            else startLivePcmMicStream();
+          }
+        } else if (msg.type === "transcriber_status") {
+          if (msg.data.fallback_browser_stt && callActive) {
+            startBrowserSpeechRecognition();
+          }
+        } else if (msg.type === "call_interim") {
+          const box = document.getElementById("interim-caption");
+          if (msg.data.text) {
+            box.textContent = `Caller speaking: "${msg.data.text}"`;
+            box.classList.remove("hidden");
+          } else {
+            box.classList.add("hidden");
+          }
+        } else if (msg.type === "call_line") {
+          appendTranscriptLine(msg.data);
+        } else if (msg.type === "line_risk") {
+          updateLineRisk(msg.data);
+        } else if (msg.type === "scam_warning") {
+          showScamBanner(msg.data);
+        } else if (msg.type === "warning_audio") {
+          playWarningAudio(msg.data);
+        } else if (msg.type === "post_call_loading") {
+          const container = document.getElementById("post-call-container");
+          container.innerHTML = `<div class="normal-ended-note">Generating post-call summary...</div>`;
+          container.classList.remove("hidden");
+        } else if (msg.type === "post_call") {
+          renderPostCall(msg.data);
+        }
+      };
+
+      callWs.send(JSON.stringify({
+        type: "start_call",
+        caller,
+        pin: savedPin,
+        force_mock: forceMock,
+      }));
+    }
+
+    function endCall() {
+      stopMicCapture();
+      clearInterval(callTimerInterval);
+      setCallButtonsState(false);
+      document.getElementById("interim-caption").classList.add("hidden");
+      document.getElementById("phone-call-status").innerHTML = `<span>Call Ended &bull; Protected by ScamSlayer05</span>`;
+      if (callWs && callWs.readyState === WebSocket.OPEN) {
+        callWs.send(JSON.stringify({ type: "end_call" }));
+      }
+    }
+
+    document.getElementById("panel-start-call").addEventListener("click", () => startCall(null, true));
+    document.getElementById("phone-start-btn").addEventListener("click", () => startCall(null, true));
+    document.getElementById("panel-end-call").addEventListener("click", endCall);
+    document.getElementById("phone-end-btn").addEventListener("click", endCall);
+    document.getElementById("banner-hangup-btn").addEventListener("click", endCall);
+
+    async function sendCallerLine(lineText, callerId) {
+      if (!lineText) return;
+      if (!callActive) {
+        if (callerId) document.getElementById("caller-select").value = callerId;
+        await startCall(callerId || null, false);
+      }
+      if (callWs && callWs.readyState === WebSocket.OPEN) {
+        callWs.send(JSON.stringify({ type: "caller_utterance", text: lineText }));
+      }
+    }
+
+    document.getElementById("send-caller-line-btn").addEventListener("click", () => {
+      const input = document.getElementById("manual-caller-line");
+      const val = input.value.trim();
+      if (val) {
+        sendCallerLine(val);
+        input.value = "";
+      }
+    });
+    document.getElementById("manual-caller-line").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") document.getElementById("send-caller-line-btn").click();
+    });
+
+    document.querySelectorAll(".call-preset").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const targetCaller = btn.dataset.caller;
+        const currentCaller = document.getElementById("phone-caller-id").textContent;
+        // If switching scenario type while already in a different caller's call, start fresh call cleanly
+        if (callActive && targetCaller && targetCaller !== currentCaller) {
+          stopMicCapture();
+          await startCall(targetCaller, false);
+        }
+        await sendCallerLine(btn.dataset.line, targetCaller);
+      });
+    });
+
+    refreshConfig();
+  </script>
+</body>
+</html>

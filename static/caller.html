@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScamSlayer05 — SMS Sender (/caller)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, #1e293b 0%, #070b14 80%);
+      color: #f8fafc;
+      padding: 20px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+    .card {
+      width: 100%;
+      max-width: 430px;
+      background: rgba(30, 41, 59, 0.92);
+      border: 1px solid #334155;
+      border-radius: 22px;
+      padding: 20px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    .top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    h1 { margin: 0; font-size: 19px; font-weight: 800; }
+    .badge {
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: #854d0e;
+      color: #fef08a;
+    }
+    .badge.live { background: #065f46; color: #a7f3d0; }
+    p { margin: 0 0 14px; font-size: 13px; color: #cbd5e1; line-height: 1.45; }
+    label { display: block; font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 4px; }
+    input, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #475569;
+      background: #0b1120;
+      color: #f8fafc;
+      font-size: 14px;
+      margin-bottom: 12px;
+      font-family: inherit;
+    }
+    textarea { min-height: 88px; resize: vertical; }
+    .btn {
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 12px;
+      background: #2563eb;
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .btn:hover { background: #1d4ed8; }
+    .status {
+      margin-top: 10px;
+      font-size: 12.5px;
+      color: #93c5fd;
+      min-height: 18px;
+      font-weight: 600;
+    }
+    .presets {
+      margin-top: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .preset-btn {
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #e2e8f0;
+      font-size: 12.5px;
+      line-height: 1.38;
+      cursor: pointer;
+    }
+    .preset-btn:hover { border-color: #60a5fa; background: #1e293b; }
+    .tag {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 99px;
+      margin-right: 5px;
+    }
+    .tag.scam { background: #7f1d1d; color: #fecaca; }
+    .tag.safe { background: #064e3b; color: #a7f3d0; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="top-row">
+      <h1>📱 Fake SMS Sender (/caller)</h1>
+      <span id="mode-pill" class="badge">MOCK</span>
+    </div>
+    <p>
+      Push a simulated SMS from your phone to the <strong>ScamSlayer05</strong> screen on the laptop to trigger the 4 parallel scam checks.
+    </p>
+
+    <label for="pin">Demo PIN (optional — leave blank for Mock Mode)</label>
+    <input id="pin" type="password" placeholder="Enter DEMO_PIN for Live Gemini checks" autocomplete="off" />
+
+    <label for="sender">Sender ID / Number</label>
+    <input id="sender" value="+65 8123 4567" />
+
+    <label for="text">SMS Message</label>
+    <textarea id="text">URGENT: Your DBS account is suspended. Verify via Singpass within 24 hours at https://dbs-sg-verify.xyz/login</textarea>
+
+    <button class="btn" id="push-btn">Send Fake SMS to Phone Screen</button>
+    <div class="status" id="status"></div>
+
+    <div class="presets">
+      <button class="preset-btn" data-sender="+65 8123 4567" data-text="URGENT: Your DBS account is suspended. Verify via Singpass within 24 hours at https://dbs-sg-verify.xyz/login">
+        <span class="tag scam">LINK SCAM</span> Fake DBS Singpass Phishing (triggers Managed Link Agent)
+      </button>
+      <button class="preset-btn" data-sender="SPF-ALERT" data-text="Singapore Police Force: An arrest warrant has been issued under your NRIC. Call +65 8899 1122 immediately.">
+        <span class="tag scam">NO LINK</span> Fake SPF Warrant (skips Link Agent to save cost)
+      </button>
+      <button class="preset-btn" data-sender="SingPost-SG" data-text="SingPost: Your parcel SG99281 cannot be delivered due to unpaid S$2.99 customs fee. Pay at https://bit.ly/sgpost-fee">
+        <span class="tag scam">SHORT URL</span> Fake SingPost Parcel Lure (`bit.ly` shortener)
+      </button>
+      <button class="preset-btn" data-sender="Auntie Ling" data-text="Morning Mei! Are we still meeting at Tiong Bahru Market for kopi at 10am?">
+        <span class="tag safe">SAFE</span> Normal Friend SMS
+      </button>
+    </div>
+  </div>
+
+  <script>
+    const statusEl = document.getElementById("status");
+    const pinEl = document.getElementById("pin");
+    const modePill = document.getElementById("mode-pill");
+
+    // Pre-fill PIN from URL hash (#pin=...) if opened from an unlocked laptop tab, then clear hash from address bar
+    if (location.hash.startsWith("#pin=")) {
+      pinEl.value = decodeURIComponent(location.hash.slice(5));
+      history.replaceState(null, "", location.pathname);
+    }
+
+    async function checkPinBadge() {
+      const headers = {};
+      if (pinEl.value.trim()) headers["X-Demo-Pin"] = pinEl.value.trim();
+      const res = await fetch("/api/config", { headers });
+      const cfg = await res.json();
+      modePill.textContent = cfg.mock_mode ? "MOCK MODE" : "LIVE AI";
+      modePill.className = "badge" + (cfg.mock_mode ? "" : " live");
+    }
+    pinEl.addEventListener("input", checkPinBadge);
+    checkPinBadge();
+
+    async function pushSms(sender, text) {
+      statusEl.textContent = "Sending SMS to laptop phone screen...";
+      const headers = { "Content-Type": "application/json" };
+      const pin = pinEl.value.trim();
+      if (pin) headers["X-Demo-Pin"] = pin;
+
+      const res = await fetch("/api/sms/push", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ sender, text, pin: pin || null }),
+      });
+      const data = await res.json();
+      const modeLabel = data.mock ? "Mock Mode" : "Live Gemini API";
+      statusEl.textContent = `✓ Delivered to ${data.recipients} phone screen(s) [${modeLabel}].`;
+      checkPinBadge();
+    }
+
+    document.getElementById("push-btn").addEventListener("click", () => {
+      pushSms(
+        document.getElementById("sender").value.trim() || "Unknown",
+        document.getElementById("text").value.trim()
+      );
+    });
+
+    document.querySelectorAll(".preset-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.getElementById("sender").value = btn.dataset.sender;
+        document.getElementById("text").value = btn.dataset.text;
+        pushSms(btn.dataset.sender, btn.dataset.text);
+      });
+    });
+  </script>
+</body>
+</html>
