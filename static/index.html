@@ -300,6 +300,27 @@
       flex-direction: column;
       gap: 12px;
     }
+    .phone-body.calls-layout {
+      overflow: hidden;
+      padding: 0;
+      gap: 0;
+    }
+    .calls-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .call-banner-dock {
+      flex-shrink: 0;
+      padding: 8px 12px 6px;
+      background: linear-gradient(to top, var(--phone-bg) 82%, rgba(248, 250, 252, 0));
+    }
+    .call-banner-dock .alert-banner {
+      box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.14);
+    }
 
     /* Calm Expandable Top Banner (Safe / Caution / Suspicious / Scam) */
     @keyframes gentlePulse {
@@ -710,38 +731,42 @@
         </div>
 
         <!-- PHONE TAB: CALLS -->
-        <div class="phone-body" id="phone-calls">
-          <!-- Calm Expandable Banner -->
-          <div id="call-banner" class="alert-banner hidden"></div>
-
-          <!-- Incoming Real Call Ringing Card -->
-          <div id="ringing-card" class="ringing-card hidden">
-            <div style="font-size:12px; color:#93c5fd; font-weight:700; text-transform:uppercase;">Incoming Call</div>
-            <div class="caller-name" id="ringing-caller">+65 8912 3401</div>
-            <div class="ring-sub">Friend calling from /caller</div>
-            <div class="ring-actions">
-              <button class="btn green" id="answer-btn">Answer</button>
-              <button class="btn red" id="decline-btn">Decline</button>
+        <div class="phone-body calls-layout" id="phone-calls">
+          <div class="calls-scroll" id="calls-scroll">
+            <!-- Incoming Real Call Ringing Card -->
+            <div id="ringing-card" class="ringing-card hidden">
+              <div style="font-size:12px; color:#93c5fd; font-weight:700; text-transform:uppercase;">Incoming Call</div>
+              <div class="caller-name" id="ringing-caller">+65 8912 3401</div>
+              <div class="ring-sub">Friend calling from /caller</div>
+              <div class="ring-actions">
+                <button class="btn green" id="answer-btn">Answer</button>
+                <button class="btn red" id="decline-btn">Decline</button>
+              </div>
             </div>
+
+            <!-- Active Call Header -->
+            <div id="active-call-bar" class="call-header hidden">
+              <div>
+                <div class="call-who" id="active-caller-name">+65 8912 3401</div>
+                <div class="call-meta" id="active-call-meta">In call &bull; 00:00</div>
+              </div>
+              <button class="end-pill" id="phone-end-call">End</button>
+            </div>
+
+            <!-- Transcript -->
+            <div class="transcript" id="call-transcript">
+              <div class="empty-state">
+                Pick a scenario on the left to hear a scripted demo, or start a live call.
+              </div>
+            </div>
+
+            <div id="call-interim" class="interim-line hidden"></div>
           </div>
 
-          <!-- Active Call Header -->
-          <div id="active-call-bar" class="call-header hidden">
-            <div>
-              <div class="call-who" id="active-caller-name">+65 8912 3401</div>
-              <div class="call-meta" id="active-call-meta">In call &bull; 00:00</div>
-            </div>
-            <button class="end-pill" id="phone-end-call">End</button>
+          <!-- Pinned Bottom Call Warning / Result Banner (always visible without scrolling) -->
+          <div id="call-banner-dock" class="call-banner-dock hidden">
+            <div id="call-banner" class="alert-banner hidden"></div>
           </div>
-
-          <!-- Transcript -->
-          <div class="transcript" id="call-transcript">
-            <div class="empty-state">
-              Pick a scenario on the left to hear a scripted demo, or start a live call.
-            </div>
-          </div>
-
-          <div id="call-interim" class="interim-line hidden"></div>
         </div>
 
         <!-- PHONE TAB: SMS -->
@@ -928,6 +953,16 @@
         if (lastAudioUrlOrB64) playAudioClip(lastAudioUrlOrB64);
       };
       el.classList.remove("hidden");
+      if (containerId === "call-banner") {
+        document.getElementById("call-banner-dock").classList.remove("hidden");
+        const scroller = document.getElementById("calls-scroll");
+        if (scroller) scroller.scrollTop = scroller.scrollHeight;
+      }
+    }
+
+    function hideCallBanner() {
+      document.getElementById("call-banner").classList.add("hidden");
+      document.getElementById("call-banner-dock").classList.add("hidden");
     }
 
     // --- Audio Playback Helper (Cached WAV URL or base64 WAV) ---
@@ -975,7 +1010,7 @@
         <div class="bubble ${line.speaker} ${line.risk || line.risk_level || ""}" id="bubble-${line.id}">${escapeHtml(line.text)}</div>
       `;
       list.appendChild(wrap);
-      const body = document.getElementById("phone-calls");
+      const body = document.getElementById("calls-scroll");
       body.scrollTop = body.scrollHeight;
     }
 
@@ -991,7 +1026,7 @@
       scenarioAbort = token;
 
       document.querySelectorAll("[data-call-scenario]").forEach(b => b.classList.toggle("playing", b.dataset.callScenario === id));
-      document.getElementById("call-banner").classList.add("hidden");
+      hideCallBanner();
       document.getElementById("call-transcript").innerHTML = "";
       document.getElementById("active-caller-name").textContent = sc.caller_label;
       document.getElementById("active-call-meta").textContent = "Playing scenario...";
@@ -1194,7 +1229,7 @@
       callMode = "ai_victim";
       document.getElementById("ai-call-start").classList.add("hidden");
       document.getElementById("ai-call-end").classList.remove("hidden");
-      document.getElementById("call-banner").classList.add("hidden");
+      hideCallBanner();
       document.getElementById("call-transcript").innerHTML = "";
       document.getElementById("active-caller-name").textContent = "Live Call (You = Caller)";
       document.getElementById("active-call-bar").classList.remove("hidden");
@@ -1272,7 +1307,7 @@
           stopRingtone();
           callMode = "real_call";
           document.getElementById("ringing-card").classList.add("hidden");
-          document.getElementById("call-banner").classList.add("hidden");
+          hideCallBanner();
           document.getElementById("call-transcript").innerHTML = "";
           document.getElementById("active-caller-name").textContent = msg.data.caller || "Caller";
           document.getElementById("active-call-bar").classList.remove("hidden");
