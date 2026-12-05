@@ -11,7 +11,7 @@ from typing import Any
 from google import genai
 from google.genai import types
 
-from config import APP_NAME, DEMO_PIN, GEMINI_API_KEY, MOCK_MODE, MODELS
+from config import APP_NAME, GEMINI_API_KEY, MOCK_MODE, MODELS, resolve_mock_mode
 
 _client: genai.Client | None = None
 
@@ -214,19 +214,13 @@ def open_live_transcribe_session():
     return client.aio.live.connect(model=MODELS["transcribe_live"], config=live_config)
 
 
-def get_public_config(pin: str | None = None, force_mock: bool = False) -> dict[str, Any]:
-    """Public configuration safe for the browser (never exposes GEMINI_API_KEY or DEMO_PIN)."""
-    from config import resolve_mock_mode, verify_pin
-
-    pin_required = bool(DEMO_PIN)
-    pin_unlocked = verify_pin(pin) if pin_required else bool(GEMINI_API_KEY and not MOCK_MODE)
-    effective_mock = resolve_mock_mode(pin=pin, force_mock=force_mock)
+def get_public_config(force_mock: bool = False) -> dict[str, Any]:
+    """Public configuration safe for the browser (never exposes GEMINI_API_KEY)."""
+    effective_mock = resolve_mock_mode(force_mock=force_mock)
     return {
         "app_name": APP_NAME,
         "server_mock_mode": MOCK_MODE,
         "has_api_key": bool(GEMINI_API_KEY),
-        "pin_required": pin_required,
-        "pin_unlocked": pin_unlocked,
         "mock_mode": effective_mock,
         "models": MODELS,
     }

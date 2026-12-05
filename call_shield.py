@@ -27,58 +27,38 @@ LINE_CONFIRM_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         "is_scam": {"type": "boolean"},
-        "severity": {"type": "string", "enum": ["safe", "warn", "scam"]},
+        "severity": {"type": "string", "enum": ["safe", "caution", "scam"]},
         "scam_type": {"type": "string"},
+        "headline": {"type": "string"},
         "reason": {"type": "string"},
-        "banner_title": {"type": "string"},
-        "banner_body": {"type": "string"},
+        "details": {"type": "array", "items": {"type": "string"}},
         "spoken_warning": {"type": "string"},
     },
-    "required": [
-        "is_scam",
-        "severity",
-        "scam_type",
-        "reason",
-        "banner_title",
-        "banner_body",
-        "spoken_warning",
-    ],
+    "required": ["is_scam", "severity", "scam_type", "headline", "reason", "details", "spoken_warning"],
 }
 
 POST_CALL_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
-        "outcome": {"type": "string", "enum": ["scam", "official", "normal"]},
+        "level": {"type": "string", "enum": ["safe", "caution", "scam"]},
         "headline": {"type": "string"},
-        "summary": {"type": "string"},
-        "risk_score": {"type": "integer"},
-        "scam_type": {"type": "string"},
-        "organization": {"type": "string"},
-        "red_flags": {"type": "array", "items": {"type": "string"}},
-        "evidence_quotes": {"type": "array", "items": {"type": "string"}},
-        "action_items": {"type": "array", "items": {"type": "string"}},
+        "reason": {"type": "string"},
+        "details": {"type": "array", "items": {"type": "string"}},
+        "action": {"type": "string"},
     },
-    "required": [
-        "outcome",
-        "headline",
-        "summary",
-        "risk_score",
-        "scam_type",
-        "organization",
-        "red_flags",
-        "evidence_quotes",
-        "action_items",
-    ],
+    "required": ["level", "headline", "reason", "details", "action"],
 }
 
 
 @dataclass
 class CallSession:
     caller: str = "+65 8912 3401 (Unknown)"
-    mock: bool = True
+    mock: bool = False
+    mode: str = "ai_victim"  # "ai_victim" | "real_call"
     lines: list[dict[str, Any]] = field(default_factory=list)
     risk_events: list[dict[str, Any]] = field(default_factory=list)
     scam_alert_triggered: bool = False
+    caution_triggered: bool = False
     _seq: int = 0
     _lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
@@ -94,118 +74,88 @@ async def emit_opening_greeting(session: CallSession, emit: EmitCallback) -> Non
     line = {
         "id": session.next_id(),
         "speaker": "me",
-        "speaker_label": "Me (Auntie Mei)",
+        "speaker_label": "Me",
         "text": "Hello? Who is calling ah?",
         "risk_level": None,
-        "confirmed_scam": False,
-        "model": "persona-init",
     }
     session.lines.append(line)
     await emit({"type": "call_line", "data": line})
+
+
+async def process_victim_utterance(session: CallSession, raw_text: str, emit: EmitCallback) -> None:
+    """Used in Real Call mode when the user on the laptop mic speaks as the victim ('Me')."""
+    text = (raw_text or "").strip()
+    if not text:
+        return
+    async with session._lock:
+        line = {
+            "id": session.next_id(),
+            "speaker": "me",
+            "speaker_label": "Me",
+            "text": text,
+            "risk_level": None,
+        }
+        session.lines.append(line)
+        await emit({"type": "call_line", "data": line})
 
 
 def _mock_lite_check(text: str, full_transcript: str) -> dict[str, Any]:
     t = text.lower()
     ctx = full_transcript.lower()
 
-    hard_scam_terms = [
+    hard_scam = [
         "otp", "one-time password", "one time password", "singpass", "pin number", "bank pin",
-        "safe account", "safety account", "money laundering", "arrest warrant", "warrant of arrest",
-        "freeze your account", "frozen", "transfer your money", "transfer funds", "paynow to",
-        "anydesk", "teamviewer", "screen share", "download this apk", "secret investigation",
-        "do not tell anyone", "go to the atm", "hand over cash",
+        "safe account", "money laundering", "arrest", "warrant", "freeze your account", "frozen",
+        "transfer your money", "transfer funds", "paynow to", "anydesk", "screen share", "apk",
     ]
-    authority_claims = [
-        "police", "spf", "inspector", "officer", "mas", "monetary authority",
-        "ica", "immigration", "courts", "supreme court", "dbs security", "ocbc security",
-        "uob fraud", "anti-scam centre", "interpol", "ministry of health", "cpf board", "iras",
+    authority = [
+        "police", "spf", "inspector", "officer", "mas", "ica", "courts",
+        "dbs", "ocbc", "uob", "bank", "rewards", "date of birth", "address", "nric", "cpf", "iras",
     ]
-    benign_official = [
-        "appointment", "clinic", "hospital", "polyclinic", "tan tock seng", "singhealth",
-        "outpatient", "reminder", "vaccination", "check-up", "checkup", "town council",
-        "no payment", "bring your nric", "pioneer generation", "chas card",
-    ]
+    benign = ["appointment", "clinic", "hospital", "polyclinic", "chicken rice", "dinner", "lunch", "mum"]
 
-    has_hard_scam = any(k in t for k in hard_scam_terms)
-    has_authority = any(k in t or k in ctx for k in authority_claims)
-    has_benign_official = any(k in t for k in benign_official) and not has_hard_scam
-
-    if has_hard_scam:
-        return {
-            "risk_level": "high_risk",
-            "category": "scam_suspect",
-            "reason": "Demands OTP/Singpass/transfer or makes coercive legal threat.",
-        }
-    if has_authority and not has_benign_official:
-        return {
-            "risk_level": "suspicious",
-            "category": "scam_suspect",
-            "reason": "Caller claims government/police/bank security authority.",
-        }
-    if has_benign_official:
-        return {
-            "risk_level": "safe",
-            "category": "official",
-            "reason": "Routine clinic/agency reminder with no payment or OTP demand.",
-        }
-    return {
-        "risk_level": "safe",
-        "category": "normal",
-        "reason": "Everyday conversation — no scam indicators.",
-    }
+    if any(k in t for k in hard_scam):
+        return {"risk_level": "high_risk", "category": "scam_suspect", "reason": "Requests OTP, Singpass, transfer, or makes arrest threat."}
+    if any(k in t or k in ctx for k in authority) and not any(k in t for k in benign):
+        return {"risk_level": "suspicious", "category": "scam_suspect", "reason": "Unverified official/bank caller asking for personal details."}
+    return {"risk_level": "safe", "category": "normal", "reason": "No scam indicators."}
 
 
-def _mock_flash_confirm(text: str, full_transcript: str, lite_res: dict[str, Any]) -> dict[str, Any]:
+def _mock_flash_confirm(text: str, full_transcript: str) -> dict[str, Any]:
     t = text.lower()
     ctx = full_transcript.lower()
-
-    demands_credentials_or_money = any(
+    demands_sensitive = any(
         k in t or k in ctx
-        for k in [
-            "otp", "one-time password", "one time password", "singpass", "password", "pin",
-            "transfer", "safe account", "safety account", "paynow", "atm", "anydesk", "apk",
-        ]
+        for k in ["otp", "one-time password", "singpass", "password", "transfer", "safe account", "paynow", "anydesk", "apk"]
     )
-    coercive_threats = any(
-        k in t or k in ctx
-        for k in [
-            "money laundering", "arrest", "warrant", "jail", "prison", "freeze", "frozen",
-            "suspended", "criminal", "court order", "do not tell", "confidential investigation",
-        ]
-    )
-    impersonates_official = any(
-        k in t or k in ctx
-        for k in ["police", "spf", "inspector", "officer", "mas", "ica", "dbs", "ocbc", "uob", "interpol", "cpf", "iras"]
-    )
+    coercive = any(k in t or k in ctx for k in ["money laundering", "arrest", "warrant", "jail", "freeze", "frozen"])
+    impersonates = any(k in t or k in ctx for k in ["police", "spf", "inspector", "officer", "mas", "ica", "dbs", "ocbc", "uob", "bank"])
 
-    if demands_credentials_or_money or (impersonates_official and coercive_threats):
-        if any(k in ctx for k in ["police", "spf", "inspector", "officer", "mas", "ica", "interpol"]):
-            scam_type = "Government Official Impersonation Scam"
-            banner_title = "SCAM CALL: Fake Official / Arrest Threat"
-        else:
-            scam_type = "Bank / Singpass Phishing Scam"
-            banner_title = "SCAM CALL: OTP / Money Transfer Trap"
-
+    if demands_sensitive or (impersonates and coercive):
         return {
             "is_scam": True,
             "severity": "scam",
-            "scam_type": scam_type,
-            "reason": "Confirmed scam pattern: impersonation + coercion or OTP/transfer request.",
-            "banner_title": banner_title,
-            "banner_body": "Hang up immediately! Singapore Police, MAS, and banks NEVER ask for Singpass, OTPs, or transfers to 'safe accounts'.",
-            "spoken_warning": "Warning! Scam call detected! Police and banks never ask for your Singpass, O T P, or money. Hang up right now!",
+            "scam_type": "Official / Bank Impersonation",
+            "headline": "Likely scam call",
+            "reason": "Fake official or bank claim asking for OTP or money.",
+            "details": [
+                "Government agencies and banks never ask for Singpass or OTPs over the phone.",
+                "Urgency or arrest threats are classic Singapore impersonation tactics.",
+            ],
+            "spoken_warning": "Warning. Likely scam call. Police and banks never ask for your Singpass or O T P. Hang up now.",
         }
 
-    # Suspicious opening (e.g. "I am Officer Lim from SPF") before explicit coercion/OTP demand,
-    # OR legitimate official call that mentioned an agency name.
-    if impersonates_official:
+    if impersonates or any(k in t for k in ["date of birth", "address", "nric", "rewards"]):
         return {
             "is_scam": False,
-            "severity": "warn",
-            "scam_type": "Unverified Official Claim",
-            "reason": "Caller claims authority; monitoring closely for threats, OTP, or money demands.",
-            "banner_title": "Caution: Unverified Official Caller",
-            "banner_body": "Be careful — verify caller identity via official hotlines or 1799 before sharing personal details.",
+            "severity": "caution",
+            "scam_type": "Unverified Claim",
+            "headline": "Use caution",
+            "reason": "Unverified caller claiming official or bank authority.",
+            "details": [
+                "Caller has not been verified through an official number.",
+                "Do not share NRIC, address, or banking details unless you called them.",
+            ],
             "spoken_warning": "",
         }
 
@@ -213,121 +163,114 @@ def _mock_flash_confirm(text: str, full_transcript: str, lite_res: dict[str, Any
         "is_scam": False,
         "severity": "safe",
         "scam_type": "None",
-        "reason": lite_res.get("reason", "No active scam behavior confirmed."),
-        "banner_title": "",
-        "banner_body": "",
+        "headline": "All clear",
+        "reason": "No scam signs detected.",
+        "details": [],
         "spoken_warning": "",
     }
 
 
-def _mock_victim_reply(caller_text: str, scam_triggered: bool, lite_category: str) -> str:
+def _mock_victim_reply(caller_text: str, scam_triggered: bool) -> str:
     t = caller_text.lower()
     if scam_triggered:
-        return (
-            "Eh wait ah! My phone ScamSlayer screen just turned red and spoke a warning! "
-            "It says real police and banks never ask for OTP or money transfer. I am hanging up and calling 1799!"
-        )
+        return "My phone just warned me this is a scam. Police and banks never ask for OTP. I am hanging up and calling 1799!"
     if any(k in t for k in ["police", "spf", "inspector", "officer", "mas", "money laundering"]):
-        return "Alamak, police ah?! Officer, I am 72 years old, I only use my bank account to buy groceries... what happened?"
-    if any(k in t for k in ["dbs", "ocbc", "uob", "posb", "bank", "card", "account"]):
-        return "Huh, my bank account got problem ah? Let me put on my glasses first... what do you need me to check?"
-    if lite_category == "official" or any(k in t for k in ["clinic", "hospital", "appointment", "doctor", "polyclinic"]):
-        return "Oh, hospital clinic calling ah! Thank you for reminding me. Let me get my notebook to write down the time."
-    if any(k in t for k in ["lunch", "dinner", "eat", "chicken rice", "mum", "ma", "auntie", "market"]):
-        return "Oh good lah! Remember to buy less oil, and come home safely before it rains!"
-    return "Oh is it? Speak slowly a bit ah, Auntie listening. Why are you calling me today?"
+        return "Alamak, police ah? I'm 72 years old, I didn't do anything wrong. What happened?"
+    if any(k in t for k in ["dbs", "ocbc", "uob", "bank", "rewards", "address", "date of birth"]):
+        return "Oh, from the bank ah? Let me check with my son first before I give my details."
+    return "Oh is it? Speak slowly a bit ah, Auntie listening."
 
 
-async def check_line_with_flash_lite(session: CallSession, caller_text: str) -> tuple[dict[str, Any], str]:
-    model = MODELS["flash_lite"]
+async def check_line_with_flash_lite(session: CallSession, caller_text: str) -> dict[str, Any]:
     transcript = session.transcript_text()
     if session.mock:
-        await asyncio.sleep(0.28)
-        return _mock_lite_check(caller_text, transcript), f"{model} (mock)"
+        await asyncio.sleep(0.22)
+        return _mock_lite_check(caller_text, transcript)
 
     system = (
-        "You are Stage-1 fast call risk screener for ScamSlayer05 in Singapore. "
-        "Classify the latest CALLER utterance in context of the phone call so far:\n"
-        "- 'high_risk': asks for OTP, Singpass, password, PIN, PayNow/bank transfer, 'safe account', remote access app, "
-        "secrecy, or threatens arrest/money laundering/account freeze.\n"
-        "- 'suspicious': claims to be Singapore Police Force (SPF), MAS, ICA, Courts, IRAS, CPF, or bank fraud officer, "
-        "or uses unusual urgency.\n"
-        "- 'safe': normal family/friend chat OR routine clinic/hospital/agency appointment reminder that asks for NO money, OTP, or sensitive credentials.\n"
-        "Set category to 'scam_suspect', 'official', or 'normal'. Keep reason under 12 words."
+        "You are Stage-1 call risk screener for ScamSlayer05 in Singapore. "
+        "Classify the latest CALLER line:\n"
+        "- 'high_risk': asks for OTP, Singpass, PIN, transfer, safe account, screen share, or threatens arrest/freeze.\n"
+        "- 'suspicious': claims to be SPF/MAS/ICA/bank/rewards officer or asks for personal info (NRIC, DOB, address).\n"
+        "- 'safe': normal family/friend conversation or harmless greeting.\n"
+        "Keep reason under 10 words."
     )
-    prompt = f"Call so far:\n{transcript}\n\nLatest Caller line: {caller_text}"
     try:
-        res, used_model = await generate_json(model, system, prompt, LINE_LITE_SCHEMA, timeout=12.0)
-        return res, used_model
+        res, _ = await generate_json(
+            MODELS["flash_lite"],
+            system,
+            f"Call so far:\n{transcript}\n\nLatest Caller line: {caller_text}",
+            LINE_LITE_SCHEMA,
+            timeout=12.0,
+        )
+        return res
     except Exception:
-        return _mock_lite_check(caller_text, transcript), f"{model} (fallback)"
+        return _mock_lite_check(caller_text, transcript)
 
 
-async def confirm_line_with_flash(
-    session: CallSession,
-    caller_text: str,
-    lite_res: dict[str, Any],
-) -> tuple[dict[str, Any], str]:
-    model = MODELS["flash_confirm"]
+async def confirm_line_with_flash(session: CallSession, caller_text: str, lite_res: dict[str, Any]) -> dict[str, Any]:
     transcript = session.transcript_text()
-    if session.mock:
-        await asyncio.sleep(0.38)
-        return _mock_flash_confirm(caller_text, transcript, lite_res), f"{model} (mock)"
-
-    system = (
-        "You are Stage-2 scam confirmation model (Gemini Flash) for ScamSlayer05, protecting elderly phone users in Singapore. "
-        "Given the call transcript and Stage-1 flag, decide whether this call is a confirmed scam (`is_scam: true`).\n"
-        "Rules:\n"
-        "1. Set `is_scam: true` and `severity: 'scam'` if the caller impersonates police/SPF/MAS/ICA/gov/bank AND threatens arrest/freeze/crime, "
-        "OR asks for OTP, Singpass, PIN, money transfer, PayNow, safe account, ATM cash, or screen-sharing/APK.\n"
-        "2. If the caller only just introduced themselves as an official without threats or sensitive requests yet, set `is_scam: false`, `severity: 'warn'`.\n"
-        "3. If it is a legitimate clinic/hospital/service reminder asking for no money or OTP, set `is_scam: false`, `severity: 'safe'`.\n"
-        "4. When `is_scam: true`, write a punchy `banner_title` (max 7 words), clear `banner_body` (1-2 sentences), and a short urgent "
-        "`spoken_warning` (15-22 words) to play aloud to stop the elderly user immediately."
-    )
-    prompt = f"Stage-1 screening: {lite_res}\n\nFull transcript:\n{transcript}\n\nLatest Caller line: {caller_text}"
-    try:
-        res, used_model = await generate_json(model, system, prompt, LINE_CONFIRM_SCHEMA, timeout=16.0)
-        return res, used_model
-    except Exception:
-        return _mock_flash_confirm(caller_text, transcript, lite_res), f"{model} (fallback)"
-
-
-async def generate_elderly_victim_reply(
-    session: CallSession,
-    caller_text: str,
-    scam_triggered: bool,
-    lite_category: str,
-) -> tuple[str, str]:
-    model = MODELS["flash_lite"]
     if session.mock:
         await asyncio.sleep(0.3)
-        return _mock_victim_reply(caller_text, scam_triggered, lite_category), f"{model} (mock)"
+        return _mock_flash_confirm(caller_text, transcript)
+
+    system = (
+        "You are Stage-2 scam confirmation model for ScamSlayer05 protecting elderly users in Singapore.\n"
+        "- Set `is_scam: true, severity: 'scam'` if the caller impersonates police/gov/bank AND threatens arrest/freeze, "
+        "OR asks for OTP, Singpass, PIN, money transfer, PayNow, safe account, or screen share.\n"
+        "- Set `is_scam: false, severity: 'caution'` if the caller claims bank/agency authority or asks personal details without OTP/threat yet.\n"
+        "- Otherwise set `is_scam: false, severity: 'safe'`.\n"
+        "Keep `headline` to 2-4 words, `reason` to ONE concise sentence (max 12 words), `details` to 2-3 short bullets, "
+        "and `spoken_warning` to 15-20 calm, clear words when `is_scam: true`."
+    )
+    try:
+        res, _ = await generate_json(
+            MODELS["flash_confirm"],
+            system,
+            f"Stage-1: {lite_res}\n\nTranscript:\n{transcript}\n\nLatest Caller line: {caller_text}",
+            LINE_CONFIRM_SCHEMA,
+            timeout=16.0,
+        )
+        return res
+    except Exception:
+        return _mock_flash_confirm(caller_text, transcript)
+
+
+async def generate_elderly_victim_reply(session: CallSession, caller_text: str, scam_triggered: bool) -> str:
+    if session.mock:
+        await asyncio.sleep(0.25)
+        return _mock_victim_reply(caller_text, scam_triggered)
 
     if scam_triggered:
         system = (
             "You are Auntie Mei, a 72-year-old Singaporean senior on a phone call. "
-            "Your phone's ScamSlayer05 AI shield JUST flashed a big red scam alert and played a voice warning! "
-            "Respond in 1-2 short natural Singaporean English sentences refusing the caller's request and saying "
-            "your ScamSlayer warning told you to hang up and call 1799. NEVER share any OTP, NRIC, or bank info."
+            "Your phone just showed a calm red ScamSlayer warning and spoke an alert. "
+            "Reply in 1-2 short natural sentences refusing to share any OTP or money and saying you are hanging up to call 1799."
         )
     else:
         system = (
-            "You are Auntie Mei, a warm, slightly trusting 72-year-old Singaporean senior answering a phone call. "
-            "Reply naturally in 1-2 short conversational sentences (light natural Singlish like 'ah' or 'leh' is okay, keep it clear). "
-            "NEVER invent or read out an OTP or password — if asked, hesitate or ask why they need it."
+            "You are Auntie Mei, a warm 72-year-old Singaporean senior on a phone call. "
+            "Reply naturally in 1-2 short sentences. Never give out an OTP or password."
         )
-    prompt = f"Conversation so far:\n{session.transcript_text()}\n\nReply as Auntie Mei (1-2 short sentences only):"
     try:
-        reply = await generate_text(model, system, prompt, timeout=12.0)
-        cleaned = reply.strip().strip('"')
-        return cleaned or _mock_victim_reply(caller_text, scam_triggered, lite_category), model
+        reply = await generate_text(
+            MODELS["flash_lite"],
+            system,
+            f"Conversation so far:\n{session.transcript_text()}\n\nReply as Auntie Mei (1-2 short sentences):",
+            timeout=12.0,
+        )
+        return reply.strip().strip('"') or _mock_victim_reply(caller_text, scam_triggered)
     except Exception:
-        return _mock_victim_reply(caller_text, scam_triggered, lite_category), f"{model} (fallback)"
+        return _mock_victim_reply(caller_text, scam_triggered)
 
 
-async def process_caller_utterance(session: CallSession, raw_text: str, emit: EmitCallback) -> None:
-    """Full pipeline for each finalized Caller line: transcript -> Flash-Lite -> conditional Flash -> TTS warning + Victim reply."""
+async def process_caller_utterance(
+    session: CallSession,
+    raw_text: str,
+    emit: EmitCallback,
+    ai_victim_reply: bool = True,
+) -> None:
+    """Process a finalized Caller line -> Flash-Lite -> conditional Flash -> calm banner + TTS warning."""
     text = (raw_text or "").strip()
     if not text:
         return
@@ -339,101 +282,73 @@ async def process_caller_utterance(session: CallSession, raw_text: str, emit: Em
             "speaker_label": "Caller",
             "text": text,
             "risk_level": "checking",
-            "confirmed_scam": False,
-            "model": MODELS["transcribe_live"] if not session.mock else f"{MODELS['transcribe_live']} (mock)",
         }
         session.lines.append(caller_line)
         await emit({"type": "call_line", "data": caller_line})
 
-        # Stage 1: Cheap line risk check with Flash-Lite
-        lite_res, lite_model = await check_line_with_flash_lite(session, text)
+        # Stage 1: Flash-Lite
+        lite_res = await check_line_with_flash_lite(session, text)
         risk_level = lite_res.get("risk_level", "safe")
-        lite_category = lite_res.get("category", "normal")
         caller_line["risk_level"] = risk_level
-        caller_line["category"] = lite_category
-
         await emit({
             "type": "line_risk",
-            "data": {
-                "line_id": caller_line["id"],
-                "stage": "flash_lite",
-                "risk_level": risk_level,
-                "category": lite_category,
-                "reason": lite_res.get("reason", ""),
-                "model": lite_model,
-            },
+            "data": {"line_id": caller_line["id"], "risk_level": risk_level},
         })
 
-        # Stage 2: Confirm ONLY risky/suspicious lines with Flash
-        confirmed_scam = False
+        # Stage 2: Flash confirm ONLY on suspicious/high_risk
         if risk_level in ("suspicious", "high_risk"):
-            conf_res, conf_model = await confirm_line_with_flash(session, text, lite_res)
-            confirmed_scam = bool(conf_res.get("is_scam"))
-            caller_line["confirmed_scam"] = confirmed_scam
-            session.risk_events.append({
-                "line_id": caller_line["id"],
-                "caller_text": text,
-                "lite": lite_res,
-                "confirm": conf_res,
-            })
+            conf_res = await confirm_line_with_flash(session, text, lite_res)
+            is_scam = bool(conf_res.get("is_scam"))
+            severity = "scam" if is_scam else conf_res.get("severity", "caution")
+            caller_line["risk_level"] = severity
+            session.risk_events.append({"line_id": caller_line["id"], "caller_text": text, "confirm": conf_res})
 
             await emit({
                 "type": "line_risk",
-                "data": {
-                    "line_id": caller_line["id"],
-                    "stage": "flash_confirm",
-                    "risk_level": "scam" if confirmed_scam else conf_res.get("severity", "warn"),
-                    "is_scam": confirmed_scam,
-                    "scam_type": conf_res.get("scam_type", ""),
-                    "reason": conf_res.get("reason", ""),
-                    "banner_title": conf_res.get("banner_title", ""),
-                    "banner_body": conf_res.get("banner_body", ""),
-                    "model": conf_model,
-                },
+                "data": {"line_id": caller_line["id"], "risk_level": severity},
             })
 
-            if confirmed_scam:
+            if is_scam:
                 session.scam_alert_triggered = True
-                spoken_text = conf_res.get("spoken_warning") or (
-                    "Warning! Scam call detected. Police and banks never ask for your Singpass, O T P, or money. Hang up now!"
+                spoken = conf_res.get("spoken_warning") or (
+                    "Warning. Likely scam call. Police and banks never ask for your Singpass or O T P. Hang up now."
                 )
                 await emit({
-                    "type": "scam_warning",
+                    "type": "call_banner",
                     "data": {
-                        "line_id": caller_line["id"],
-                        "scam_type": conf_res.get("scam_type", "Impersonation Scam"),
-                        "banner_title": conf_res.get("banner_title", "SCAM CALL DETECTED"),
-                        "banner_body": conf_res.get(
-                            "banner_body",
-                            "Hang up immediately! Never share OTPs, Singpass, or transfer funds.",
-                        ),
-                        "spoken_warning": spoken_text,
-                        "model_confirm": conf_model,
-                        "model_tts": MODELS["tts"] if not session.mock else f"{MODELS['tts']} (mock)",
+                        "level": "scam",
+                        "headline": conf_res.get("headline") or "Likely scam call",
+                        "reason": conf_res.get("reason") or "Caller is using scam tactics or asking for sensitive info.",
+                        "details": conf_res.get("details") or [],
+                        "action": "Hang up immediately and call the 24/7 ScamShield Helpline at 1799.",
+                        "spoken_warning": spoken,
+                    },
+                })
+                asyncio.create_task(_emit_spoken_warning(spoken, session.mock, emit))
+            elif severity == "caution" and not session.scam_alert_triggered:
+                session.caution_triggered = True
+                await emit({
+                    "type": "call_banner",
+                    "data": {
+                        "level": "caution",
+                        "headline": conf_res.get("headline") or "Use caution",
+                        "reason": conf_res.get("reason") or "Unverified caller claiming official or bank authority.",
+                        "details": conf_res.get("details") or [],
+                        "action": "Verify independently via official app or hotline before sharing personal info.",
                     },
                 })
 
-                # Stage 3: Spoken TTS warning (non-blocking audio synthesis right after red banner appears)
-                asyncio.create_task(_emit_spoken_warning(spoken_text, session.mock, emit))
-
-        # Elderly victim ("Me — Auntie Mei") responds naturally
-        reply_text, reply_model = await generate_elderly_victim_reply(
-            session,
-            text,
-            scam_triggered=session.scam_alert_triggered,
-            lite_category=lite_category,
-        )
-        me_line = {
-            "id": session.next_id(),
-            "speaker": "me",
-            "speaker_label": "Me (Auntie Mei)",
-            "text": reply_text,
-            "risk_level": None,
-            "confirmed_scam": False,
-            "model": reply_model,
-        }
-        session.lines.append(me_line)
-        await emit({"type": "call_line", "data": me_line})
+        if ai_victim_reply:
+            reply_text = await generate_elderly_victim_reply(session, text, session.scam_alert_triggered)
+            me_line = {
+                "id": session.next_id(),
+                "speaker": "me",
+                "speaker_label": "Me",
+                "text": reply_text,
+                "risk_level": None,
+            }
+            session.lines.append(me_line)
+            await emit({"type": "call_line", "data": me_line})
 
 
 async def _emit_spoken_warning(spoken_text: str, mock: bool, emit: EmitCallback) -> None:
@@ -441,197 +356,107 @@ async def _emit_spoken_warning(spoken_text: str, mock: bool, emit: EmitCallback)
         siren_b64 = base64.b64encode(generate_alert_siren_wav()).decode("ascii")
         await emit({
             "type": "warning_audio",
-            "data": {
-                "audio_b64": siren_b64,
-                "mime": "audio/wav",
-                "text": spoken_text,
-                "use_browser_tts": True,
-                "model": f"{MODELS['tts']} (mock + WebSpeech)",
-            },
+            "data": {"audio_b64": siren_b64, "mime": "audio/wav", "text": spoken_text, "use_browser_tts": True},
         })
         return
 
     try:
-        wav_bytes = await synthesize_tts_wav(spoken_text)
-        wav_b64 = base64.b64encode(wav_bytes).decode("ascii")
+        wav_bytes = await synthesize_tts_wav(
+            spoken_text,
+            voice="Kore",
+            style="calm, clear, firm protective warning for an elderly listener",
+        )
         await emit({
             "type": "warning_audio",
             "data": {
-                "audio_b64": wav_b64,
+                "audio_b64": base64.b64encode(wav_bytes).decode("ascii"),
                 "mime": "audio/wav",
                 "text": spoken_text,
                 "use_browser_tts": False,
-                "model": MODELS["tts"],
             },
         })
     except Exception:
         siren_b64 = base64.b64encode(generate_alert_siren_wav()).decode("ascii")
         await emit({
             "type": "warning_audio",
-            "data": {
-                "audio_b64": siren_b64,
-                "mime": "audio/wav",
-                "text": spoken_text,
-                "use_browser_tts": True,
-                "model": f"{MODELS['tts']} (fallback chime + WebSpeech)",
-            },
+            "data": {"audio_b64": siren_b64, "mime": "audio/wav", "text": spoken_text, "use_browser_tts": True},
         })
 
 
-def _mock_post_call(session: CallSession, model: str) -> dict[str, Any]:
+def _mock_post_call(session: CallSession) -> dict[str, Any]:
     caller_lines = [l["text"] for l in session.lines if l["speaker"] == "caller"]
     joined = " ".join(caller_lines).lower()
 
-    if not caller_lines:
+    if session.scam_alert_triggered or any(k in joined for k in ["otp", "singpass", "money laundering", "arrest", "safe account"]):
         return {
-            "outcome": "normal",
-            "show_card": False,
-            "headline": "Call Ended",
-            "summary": "No caller speech recorded.",
-            "model": f"{model} (mock)",
-            "mock": True,
-        }
-
-    if session.scam_alert_triggered or any(
-        k in joined for k in ["otp", "singpass", "money laundering", "arrest", "safe account", "warrant"]
-    ):
-        red_flags = []
-        if any(k in joined for k in ["police", "spf", "inspector", "officer", "mas", "ica"]):
-            red_flags.append("Impersonated a Singapore government / law-enforcement official")
-        if any(k in joined for k in ["dbs", "ocbc", "uob", "posb", "bank"]):
-            red_flags.append("Claimed urgent bank account compromise or freeze")
-        if any(k in joined for k in ["arrest", "warrant", "money laundering", "jail", "criminal"]):
-            red_flags.append("Used fear and immediate arrest threats to create panic")
-        if any(k in joined for k in ["otp", "singpass", "pin", "transfer", "safe account", "paynow"]):
-            red_flags.append("Attempted to harvest Singpass/OTP or redirect money")
-        if not red_flags:
-            red_flags.append("High-pressure social engineering tactics detected")
-
-        return {
-            "outcome": "scam",
-            "show_card": True,
-            "headline": "Scam Report Card — Blocked & Protected",
-            "scam_type": "Official / Bank Impersonation Scam",
-            "risk_score": 96,
-            "summary": "The caller impersonated an authority figure and pressured Auntie Mei using threats or credential requests. ScamSlayer05 intervened with a live voice warning.",
-            "red_flags": red_flags,
-            "evidence_quotes": caller_lines[:3],
-            "action_items": [
-                "Do NOT call the number back or transfer any money.",
-                "Call the 24/7 ScamShield Helpline at 1799 to verify or report.",
-                "Block this number and alert a trusted family member.",
+            "level": "scam",
+            "headline": "Likely scam call",
+            "reason": "Caller used impersonation, threats, or asked for sensitive info.",
+            "details": [
+                "Real agencies and banks never demand OTPs, Singpass, or transfers by phone.",
+                f"Caller lines reviewed: {len(caller_lines)}.",
             ],
-            "model": f"{model} (mock)",
-            "mock": True,
+            "action": "Block this number and call 1799 ScamShield if anything was shared.",
         }
-
-    is_official = any(
-        l.get("category") == "official" for l in session.lines if l["speaker"] == "caller"
-    ) or any(
-        k in joined for k in ["appointment", "clinic", "hospital", "polyclinic", "tan tock seng", "singhealth", "outpatient", "reminder", "vaccination"]
-    )
-
-    if is_official:
-        org = "Healthcare / Public Service Office"
-        if "tan tock seng" in joined:
-            org = "Tan Tock Seng Hospital Outpatient Clinic"
-        elif "singhealth" in joined or "polyclinic" in joined:
-            org = "SingHealth Polyclinic"
-        elif "cpf" in joined:
-            org = "CPF Board Service Line"
-
+    if session.caution_triggered or any(k in joined for k in ["bank", "rewards", "address", "date of birth", "nric", "police", "clinic"]):
         return {
-            "outcome": "official",
-            "show_card": True,
-            "headline": "Official Call Summary & Action Items",
-            "organization": org,
-            "risk_score": 8,
-            "summary": "Routine administrative or healthcare reminder call. No OTP, password, or phone payment was requested.",
-            "action_items": [
-                "Check the appointment date, time, and clinic location mentioned in the call.",
-                "Bring physical NRIC and Pioneer Generation / CHAS card on appointment day.",
-                "Confirm details directly in the official HealthHub or Singpass app if unsure.",
+            "level": "caution",
+            "headline": "Use caution",
+            "reason": "Unverified caller mentioned bank or personal details.",
+            "details": [
+                "No OTP or transfer was demanded during the call.",
+                "Verify through the official app or hotline before taking any action.",
             ],
-            "red_flags": [],
-            "evidence_quotes": caller_lines[:2],
-            "model": f"{model} (mock)",
-            "mock": True,
+            "action": "Double-check with a family member or official app.",
         }
-
-    # Normal everyday call -> show nothing intrusive!
     return {
-        "outcome": "normal",
-        "show_card": False,
-        "headline": "Normal Call Ended",
-        "summary": "Everyday personal conversation — no report or summary card needed.",
-        "risk_score": 2,
-        "scam_type": "",
-        "organization": "",
-        "red_flags": [],
-        "evidence_quotes": [],
-        "action_items": [],
-        "model": f"{model} (mock)",
-        "mock": True,
+        "level": "safe",
+        "headline": "All clear",
+        "reason": "Normal call with no scam signs detected.",
+        "details": ["No sensitive credentials, links, or payment demands found."],
+        "action": "No action needed.",
     }
 
 
 async def generate_post_call_result(session: CallSession) -> dict[str, Any]:
-    """
-    After the call:
-    - 'scam'     -> Scam Report Card
-    - 'official' -> Summary with Action Items
-    - 'normal'   -> Nothing intrusive (show_card=False)
-    """
-    model = MODELS["verdict"]
+    """Final calm call result: All clear (safe), Use caution (caution), or Likely scam call (scam)."""
     caller_lines = [l for l in session.lines if l["speaker"] == "caller"]
     if not caller_lines:
         return {
-            "outcome": "normal",
-            "show_card": False,
-            "headline": "Call Ended",
-            "summary": "No caller speech recorded.",
-            "model": "skipped",
-            "mock": session.mock,
+            "level": "safe",
+            "headline": "All clear",
+            "reason": "Call ended with no suspicious activity.",
+            "details": [],
+            "action": "No action needed.",
         }
 
     if session.mock:
-        await asyncio.sleep(0.4)
-        return _mock_post_call(session, model)
+        await asyncio.sleep(0.25)
+        return _mock_post_call(session)
 
     system = (
-        "You are the post-call intelligence synthesizer for ScamSlayer05 in Singapore. "
-        "Review the completed phone call transcript and classify `outcome` into EXACTLY ONE of:\n"
-        "1. 'scam': The caller attempted a scam (impersonation, arrest/account threats, OTP/Singpass/money/remote-app request). "
-        "Populate `scam_type`, `risk_score` (75-100), `headline`, `summary`, `red_flags` (2-4 items), `evidence_quotes` (1-3 exact caller quotes), "
-        "and `action_items` (protective steps for an elderly Singaporean including calling 1799 ScamShield).\n"
-        "2. 'official': A legitimate administrative, clinic, hospital, or public-service call with NO scam indicators (no OTP/money requests). "
-        "Populate `organization`, `risk_score` (0-20), `headline`, `summary`, and concrete `action_items` (dates, items to bring, verifying via official app).\n"
-        "3. 'normal': A casual family, friend, or everyday personal call. Set `outcome: 'normal'`, `risk_score` (0-10), and empty arrays."
+        "You are ScamSlayer05's post-call summary model for Singapore seniors. "
+        "Classify the completed call into `level`: 'safe' (All clear), 'caution' (Use caution), or 'scam' (Likely scam call). "
+        "Keep `headline` to 2-4 words, `reason` to ONE clear line (max 12 words), `details` to 2-3 concise bullets, "
+        "and `action` to 1 practical sentence."
     )
     prompt = (
-        f"Caller ID: {session.caller}\n"
-        f"Live scam alert triggered during call: {session.scam_alert_triggered}\n"
-        f"Risk events: {session.risk_events}\n\n"
+        f"Caller: {session.caller}\n"
+        f"Scam alert triggered: {session.scam_alert_triggered}\n"
+        f"Caution triggered: {session.caution_triggered}\n\n"
         f"Transcript:\n{session.transcript_text()}"
     )
     try:
-        res, used_model = await generate_json(model, system, prompt, POST_CALL_SCHEMA, timeout=25.0)
-        outcome = res.get("outcome", "normal")
-        if session.scam_alert_triggered and outcome == "normal":
-            outcome = "scam"
+        res, _ = await generate_json(MODELS["verdict"], system, prompt, POST_CALL_SCHEMA, timeout=20.0)
+        level = res.get("level", "safe")
+        if session.scam_alert_triggered:
+            level = "scam"
         return {
-            "outcome": outcome,
-            "show_card": outcome in ("scam", "official"),
-            "headline": res.get("headline", "Call Review"),
-            "summary": res.get("summary", ""),
-            "risk_score": max(0, min(100, int(res.get("risk_score", 50)))),
-            "scam_type": res.get("scam_type", ""),
-            "organization": res.get("organization", ""),
-            "red_flags": res.get("red_flags", []),
-            "evidence_quotes": res.get("evidence_quotes", []),
-            "action_items": res.get("action_items", []),
-            "model": used_model,
-            "mock": False,
+            "level": level,
+            "headline": res.get("headline") or ("Likely scam call" if level == "scam" else "Use caution" if level == "caution" else "All clear"),
+            "reason": res.get("reason") or "",
+            "details": res.get("details") or [],
+            "action": res.get("action") or "",
         }
     except Exception:
-        return _mock_post_call(session, model)
+        return _mock_post_call(session)

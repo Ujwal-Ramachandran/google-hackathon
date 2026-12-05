@@ -4,7 +4,7 @@ import contextlib
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Header, Query, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from google.genai import types
@@ -15,9 +15,11 @@ from call_shield import (
     emit_opening_greeting,
     generate_post_call_result,
     process_caller_utterance,
+    process_victim_utterance,
 )
-from config import APP_NAME, MODELS, resolve_mock_mode, verify_pin
+from config import APP_NAME, MODELS, resolve_mock_mode
 from gemini_client import get_public_config, open_live_transcribe_session
+from scenarios import CALL_SCENARIOS, DEMO_CONTACTS, SMS_SCENARIOS
 from sms_checker import analyze_sms
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -28,204 +30,49 @@ app = FastAPI(title=f"{APP_NAME} — AI Call & SMS Scam Shield")
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
-class PinVerifyRequest(BaseModel):
-    pin: str = ""
-    force_mock: bool = False
-
-
 class SmsRequest(BaseModel):
     sender: str
     text: str
-    pin: str | None = None
     force_mock: bool = False
 
 
-class PhoneHub:
-    """Tracks connected laptop phone-screen WebSockets so /caller can push fake SMS live."""
+class LiveTranscriberBridge:
+    """Manages one Gemini 3.5 Transcribe Live WebSocket stream for a single speaker ('caller' or 'me')."""
 
-    def __init__(self) -> None:
-        self.connections: set[WebSocket] = set()
-        # Remember laptop's current force_mock preference (never stores or exposes raw PIN)
-        self.laptop_force_mock: bool = False
-        self.laptop_unlocked_pin: str | None = None
+    def __init__(self, speaker: str, on_interim, on_final, on_fallback) -> None:
+        self.speaker = speaker
+        self.on_interim = on_interim
+        self.on_final = on_final
+        self.on_fallback = on_fallback
+        self.queue: asyncio.Queue[bytes | str | None] = asyncio.Queue(maxsize=400)
+        self._task: asyncio.Task[None] | None = None
 
-    async def connect(self, ws: WebSocket) -> None:
-        await ws.accept()
-        self.connections.add(ws)
+    def start(self) -> None:
+        self._task = asyncio.create_task(self._run())
 
-    def disconnect(self, ws: WebSocket) -> None:
-        self.connections.discard(ws)
-        if not self.connections:
-            self.laptop_unlocked_pin = None
+    def push_pcm(self, pcm_bytes: bytes) -> None:
+        if pcm_bytes and not self.queue.full():
+            self.queue.put_nowait(pcm_bytes)
 
-    async def broadcast(self, message: dict[str, Any]) -> None:
-        dead: list[WebSocket] = []
-        for ws in list(self.connections):
-            try:
-                await ws.send_json(message)
-            except Exception:
-                dead.append(ws)
-        for ws in dead:
-            self.disconnect(ws)
+    def commit(self) -> None:
+        if not self.queue.full():
+            self.queue.put_nowait("COMMIT")
 
-
-phone_hub = PhoneHub()
-
-
-@app.get("/healthz")
-def healthz() -> JSONResponse:
-    return JSONResponse({"status": "ok", "app": APP_NAME})
-
-
-@app.get("/")
-def home() -> FileResponse:
-    return FileResponse(STATIC_DIR / "index.html")
-
-
-@app.get("/caller")
-def caller_page() -> FileResponse:
-    return FileResponse(STATIC_DIR / "caller.html")
-
-
-@app.get("/api/config")
-def api_config(
-    x_demo_pin: str | None = Header(default=None),
-    force_mock: bool = Query(default=False),
-) -> JSONResponse:
-    return JSONResponse(get_public_config(pin=x_demo_pin, force_mock=force_mock))
-
-
-@app.post("/api/pin/verify")
-def api_pin_verify(req: PinVerifyRequest) -> JSONResponse:
-    is_valid = verify_pin(req.pin)
-    cfg = get_public_config(pin=req.pin if is_valid else None, force_mock=req.force_mock)
-    status_code = 200 if is_valid else 401
-    return JSONResponse({"valid": is_valid, "config": cfg}, status_code=status_code)
-
-
-@app.post("/api/sms/check")
-async def api_sms_check(
-    req: SmsRequest,
-    x_demo_pin: str | None = Header(default=None),
-) -> JSONResponse:
-    pin = req.pin or x_demo_pin
-    result = await analyze_sms(req.sender, req.text, pin=pin, force_mock=req.force_mock)
-    return JSONResponse(result)
-
-
-@app.post("/api/sms/push")
-async def api_sms_push(
-    req: SmsRequest,
-    x_demo_pin: str | None = Header(default=None),
-) -> JSONResponse:
-    """Called by /caller (friend's phone) to push a fake SMS to the laptop phone screen and run parallel checks."""
-    pin = req.pin or x_demo_pin
-    force_mock = req.force_mock or phone_hub.laptop_force_mock
-    effective_mock = resolve_mock_mode(pin=pin, force_mock=force_mock)
-
-    await phone_hub.broadcast({
-        "type": "sms_incoming",
-        "data": {"sender": req.sender, "text": req.text, "mock": effective_mock},
-    })
-    asyncio.create_task(
-        analyze_sms(
-            req.sender,
-            req.text,
-            pin=pin,
-            force_mock=force_mock,
-            on_update=phone_hub.broadcast,
-        )
-    )
-    return JSONResponse({
-        "ok": True,
-        "recipients": len(phone_hub.connections),
-        "mock": effective_mock,
-    })
-
-
-@app.websocket("/ws/phone")
-async def ws_phone(ws: WebSocket) -> None:
-    await phone_hub.connect(ws)
-    try:
-        while True:
-            msg = await ws.receive_json()
-            mtype = msg.get("type")
-            if mtype == "sync_mode":
-                pin = str(msg.get("pin") or "")
-                force_mock = bool(msg.get("force_mock", False))
-                phone_hub.laptop_force_mock = force_mock
-                phone_hub.laptop_unlocked_pin = pin if verify_pin(pin) else None
-                await ws.send_json({
-                    "type": "config_state",
-                    "data": get_public_config(pin=pin, force_mock=force_mock),
-                })
-            elif mtype == "check_sms":
-                sender = str(msg.get("sender", "Unknown"))
-                text = str(msg.get("text", ""))
-                pin = str(msg.get("pin") or "")
-                force_mock = bool(msg.get("force_mock", False))
-                effective_mock = resolve_mock_mode(pin=pin, force_mock=force_mock)
-                await ws.send_json({
-                    "type": "sms_incoming",
-                    "data": {"sender": sender, "text": text, "mock": effective_mock},
-                })
-                asyncio.create_task(
-                    analyze_sms(
-                        sender,
-                        text,
-                        pin=pin,
-                        force_mock=force_mock,
-                        on_update=ws.send_json,
-                    )
-                )
-    except WebSocketDisconnect:
-        phone_hub.disconnect(ws)
-
-
-@app.websocket("/ws/call")
-async def ws_call(ws: WebSocket) -> None:
-    """
-    Laptop live-call WebSocket:
-    - Laptop mic is the 'Caller' (presenter acting as scammer, official, or family).
-    - AI is 'Me (Auntie Mei)', the elderly Singaporean recipient protected by ScamSlayer05.
-    - In Live Mode (valid DEMO_PIN + force_mock=False), streams 16kHz PCM audio to gemini-3.5-transcribe-live.
-    - Also accepts finalized/interim text utterances (for Mock Mode WebSpeech or 1-tap demo lines).
-    """
-    await ws.accept()
-    session: CallSession | None = None
-    audio_queue: asyncio.Queue[bytes | str | None] | None = None
-    live_task: asyncio.Task[None] | None = None
-
-    async def safe_emit(payload: dict[str, Any]) -> None:
+    async def stop(self) -> None:
         with contextlib.suppress(Exception):
-            await ws.send_json(payload)
-
-    async def stop_live_transcriber() -> None:
-        nonlocal audio_queue, live_task
-        if audio_queue is not None:
-            with contextlib.suppress(Exception):
-                audio_queue.put_nowait(None)
-        if live_task is not None:
-            live_task.cancel()
+            self.queue.put_nowait(None)
+        if self._task is not None:
+            self._task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
-                await live_task
-        audio_queue = None
-        live_task = None
+                await self._task
+            self._task = None
 
-    async def run_gemini_live_transcriber(
-        active_session: CallSession,
-        q: asyncio.Queue[bytes | str | None],
-    ) -> None:
+    async def _run(self) -> None:
         try:
             async with open_live_transcribe_session() as live_session:
-                await safe_emit({
-                    "type": "transcriber_status",
-                    "data": {"live_connected": True, "model": MODELS["transcribe_live"]},
-                })
-
                 async def sender_loop() -> None:
                     while True:
-                        item = await q.get()
+                        item = await self.queue.get()
                         if item is None:
                             with contextlib.suppress(Exception):
                                 await live_session.send_realtime_input(audio_stream_end=True)
@@ -245,34 +92,320 @@ async def ws_call(ws: WebSocket) -> None:
                                 continue
                             interim = getattr(sc, "interim_input_transcription", None)
                             if interim and getattr(interim, "text", None):
-                                await safe_emit({
-                                    "type": "call_interim",
-                                    "data": {"speaker": "caller", "text": interim.text},
-                                })
+                                await self.on_interim(self.speaker, interim.text)
                             final_tr = getattr(sc, "input_transcription", None)
                             if final_tr and getattr(final_tr, "text", None):
-                                final_text = final_tr.text.strip()
-                                if final_text:
-                                    await safe_emit({
-                                        "type": "call_interim",
-                                        "data": {"speaker": "caller", "text": ""},
-                                    })
-                                    asyncio.create_task(
-                                        process_caller_utterance(active_session, final_text, safe_emit)
-                                    )
+                                text = final_tr.text.strip()
+                                if text:
+                                    await self.on_interim(self.speaker, "")
+                                    await self.on_final(text)
 
                 await asyncio.gather(sender_loop(), receiver_loop())
         except asyncio.CancelledError:
             raise
-        except Exception as exc:
-            await safe_emit({
-                "type": "transcriber_status",
-                "data": {
-                    "live_connected": False,
-                    "fallback_browser_stt": True,
-                    "detail": f"Live transcribe fallback active ({type(exc).__name__})",
-                },
-            })
+        except Exception:
+            await self.on_fallback(self.speaker)
+
+
+class AppHub:
+    """Coordinates laptop phone screens (/ws/phone) and remote /caller devices (/ws/remote_call)."""
+
+    def __init__(self) -> None:
+        self.phones: set[WebSocket] = set()
+        self.remote_caller_ws: WebSocket | None = None
+        self.force_mock: bool = False
+
+        # Real-call state between /caller (Caller mic) and laptop / (Victim mic)
+        self.real_call_state: str = "idle"  # idle | ringing | active
+        self.real_caller_label: str = "+65 8912 3401"
+        self.real_session: CallSession | None = None
+        self.caller_stt: LiveTranscriberBridge | None = None
+        self.victim_stt: LiveTranscriberBridge | None = None
+
+    async def broadcast_phones(self, msg: dict[str, Any]) -> None:
+        dead: list[WebSocket] = []
+        for ws in list(self.phones):
+            try:
+                await ws.send_json(msg)
+            except Exception:
+                dead.append(ws)
+        for ws in dead:
+            self.phones.discard(ws)
+
+    async def send_remote_caller(self, msg: dict[str, Any]) -> None:
+        if self.remote_caller_ws is not None:
+            try:
+                await self.remote_caller_ws.send_json(msg)
+            except Exception:
+                self.remote_caller_ws = None
+
+    async def broadcast_real_call(self, msg: dict[str, Any]) -> None:
+        await self.broadcast_phones(msg)
+        # Forward transcript lines and state changes to /caller too (keep warnings on victim phone)
+        if msg.get("type") in ("call_line", "call_interim", "real_call_answered", "real_call_ended"):
+            await self.send_remote_caller(msg)
+
+    async def start_real_ring(self, caller_label: str) -> None:
+        await self.cleanup_real_call(send_post_call=False)
+        self.real_call_state = "ringing"
+        self.real_caller_label = caller_label or "+65 8912 3401"
+        await self.broadcast_phones({
+            "type": "incoming_call",
+            "data": {"caller": self.real_caller_label},
+        })
+        await self.send_remote_caller({
+            "type": "ringing_laptop",
+            "data": {"caller": self.real_caller_label, "phones_connected": len(self.phones)},
+        })
+
+    async def answer_real_call(self) -> None:
+        if self.real_call_state != "ringing":
+            return
+        self.real_call_state = "active"
+        is_mock = resolve_mock_mode(force_mock=self.force_mock)
+        self.real_session = CallSession(caller=self.real_caller_label, mock=is_mock, mode="real_call")
+
+        await self.broadcast_real_call({
+            "type": "real_call_answered",
+            "data": {"caller": self.real_caller_label, "mock": is_mock},
+        })
+
+        if not is_mock:
+            async def on_interim(speaker: str, text: str) -> None:
+                await self.broadcast_real_call({"type": "call_interim", "data": {"speaker": speaker, "text": text}})
+
+            async def on_caller_final(text: str) -> None:
+                if self.real_session:
+                    asyncio.create_task(
+                        process_caller_utterance(
+                            self.real_session,
+                            text,
+                            self.broadcast_real_call,
+                            ai_victim_reply=False,
+                        )
+                    )
+
+            async def on_victim_final(text: str) -> None:
+                if self.real_session:
+                    asyncio.create_task(
+                        process_victim_utterance(self.real_session, text, self.broadcast_real_call)
+                    )
+
+            async def on_fallback(speaker: str) -> None:
+                payload = {"type": "stt_fallback", "data": {"speaker": speaker}}
+                if speaker == "caller":
+                    await self.send_remote_caller(payload)
+                else:
+                    await self.broadcast_phones(payload)
+
+            self.caller_stt = LiveTranscriberBridge("caller", on_interim, on_caller_final, on_fallback)
+            self.victim_stt = LiveTranscriberBridge("me", on_interim, on_victim_final, on_fallback)
+            self.caller_stt.start()
+            self.victim_stt.start()
+
+    async def decline_real_call(self) -> None:
+        self.real_call_state = "idle"
+        await self.broadcast_phones({"type": "incoming_call_cancelled", "data": {}})
+        await self.send_remote_caller({"type": "real_call_declined", "data": {}})
+
+    async def cleanup_real_call(self, send_post_call: bool = True) -> None:
+        if self.caller_stt:
+            await self.caller_stt.stop()
+            self.caller_stt = None
+        if self.victim_stt:
+            await self.victim_stt.stop()
+            self.victim_stt = None
+
+        active = self.real_session
+        self.real_session = None
+        was_state = self.real_call_state
+        self.real_call_state = "idle"
+
+        if was_state == "ringing":
+            await self.broadcast_phones({"type": "incoming_call_cancelled", "data": {}})
+            await self.send_remote_caller({"type": "real_call_ended", "data": {}})
+        elif was_state == "active":
+            await self.send_remote_caller({"type": "real_call_ended", "data": {}})
+            if send_post_call and active:
+                await self.broadcast_phones({"type": "post_call_loading", "data": {}})
+                result = await generate_post_call_result(active)
+                await self.broadcast_phones({"type": "post_call", "data": result})
+            else:
+                await self.broadcast_phones({"type": "real_call_ended", "data": {}})
+
+
+hub = AppHub()
+
+
+@app.get("/api/health")
+def api_health() -> JSONResponse:
+    return JSONResponse({"status": "ok", "app": APP_NAME})
+
+
+@app.get("/")
+def home() -> FileResponse:
+    return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/caller")
+def caller_page() -> FileResponse:
+    return FileResponse(STATIC_DIR / "caller.html")
+
+
+@app.get("/api/config")
+def api_config(force_mock: bool = Query(default=False)) -> JSONResponse:
+    return JSONResponse(get_public_config(force_mock=force_mock or hub.force_mock))
+
+
+@app.get("/api/scenarios")
+def api_scenarios() -> JSONResponse:
+    return JSONResponse({
+        "call_scenarios": CALL_SCENARIOS,
+        "sms_scenarios": SMS_SCENARIOS,
+        "contacts": DEMO_CONTACTS,
+    })
+
+
+@app.post("/api/sms/check")
+async def api_sms_check(req: SmsRequest) -> JSONResponse:
+    result = await analyze_sms(req.sender, req.text, force_mock=req.force_mock or hub.force_mock)
+    return JSONResponse(result)
+
+
+@app.post("/api/sms/push")
+async def api_sms_push(req: SmsRequest) -> JSONResponse:
+    """Called by /caller to push an SMS to the laptop phone screen and stream parallel checks."""
+    force_mock = req.force_mock or hub.force_mock
+    await hub.broadcast_phones({
+        "type": "sms_incoming",
+        "data": {"sender": req.sender, "text": req.text},
+    })
+    asyncio.create_task(
+        analyze_sms(req.sender, req.text, force_mock=force_mock, on_update=hub.broadcast_phones)
+    )
+    return JSONResponse({"ok": True, "recipients": len(hub.phones)})
+
+
+@app.websocket("/ws/phone")
+async def ws_phone(ws: WebSocket) -> None:
+    """Laptop main WebSocket: receives SMS pushes, incoming /caller rings, and Real Call victim mic."""
+    await ws.accept()
+    hub.phones.add(ws)
+    try:
+        while True:
+            msg = await ws.receive_json()
+            mtype = msg.get("type")
+
+            if mtype == "set_mock":
+                hub.force_mock = bool(msg.get("force_mock", False))
+                await ws.send_json({"type": "config_state", "data": get_public_config(force_mock=hub.force_mock)})
+
+            elif mtype == "check_sms":
+                sender = str(msg.get("sender", "Unknown"))
+                text = str(msg.get("text", ""))
+                force_mock = bool(msg.get("force_mock", hub.force_mock))
+                await ws.send_json({"type": "sms_incoming", "data": {"sender": sender, "text": text}})
+                asyncio.create_task(analyze_sms(sender, text, force_mock=force_mock, on_update=ws.send_json))
+
+            # Real Call controls from Laptop (Victim side)
+            elif mtype == "answer_real_call":
+                await hub.answer_real_call()
+
+            elif mtype == "decline_real_call":
+                await hub.decline_real_call()
+
+            elif mtype == "end_real_call":
+                await hub.cleanup_real_call(send_post_call=True)
+
+            elif mtype == "victim_audio_chunk":
+                if hub.real_call_state == "active" and hub.victim_stt and msg.get("data"):
+                    hub.victim_stt.push_pcm(base64.b64decode(msg["data"]))
+
+            elif mtype == "victim_audio_commit":
+                if hub.real_call_state == "active" and hub.victim_stt:
+                    hub.victim_stt.commit()
+
+            elif mtype == "victim_interim":
+                if hub.real_call_state == "active":
+                    await hub.broadcast_real_call({
+                        "type": "call_interim",
+                        "data": {"speaker": "me", "text": str(msg.get("text") or "")},
+                    })
+
+            elif mtype == "victim_utterance":
+                if hub.real_call_state == "active" and hub.real_session:
+                    text = str(msg.get("text") or "").strip()
+                    if text:
+                        await hub.broadcast_real_call({"type": "call_interim", "data": {"speaker": "me", "text": ""}})
+                        asyncio.create_task(
+                            process_victim_utterance(hub.real_session, text, hub.broadcast_real_call)
+                        )
+    except WebSocketDisconnect:
+        hub.phones.discard(ws)
+
+
+@app.websocket("/ws/remote_call")
+async def ws_remote_call(ws: WebSocket) -> None:
+    """Friend's phone (/caller) WebSocket for placing a Real Call to the laptop."""
+    await ws.accept()
+    hub.remote_caller_ws = ws
+    try:
+        while True:
+            msg = await ws.receive_json()
+            mtype = msg.get("type")
+
+            if mtype == "dial":
+                caller = str(msg.get("caller") or "+65 8912 3401").strip()
+                await hub.start_real_ring(caller)
+
+            elif mtype == "hangup":
+                await hub.cleanup_real_call(send_post_call=(hub.real_call_state == "active"))
+
+            elif mtype == "caller_audio_chunk":
+                if hub.real_call_state == "active" and hub.caller_stt and msg.get("data"):
+                    hub.caller_stt.push_pcm(base64.b64decode(msg["data"]))
+
+            elif mtype == "caller_audio_commit":
+                if hub.real_call_state == "active" and hub.caller_stt:
+                    hub.caller_stt.commit()
+
+            elif mtype == "caller_interim":
+                if hub.real_call_state == "active":
+                    await hub.broadcast_real_call({
+                        "type": "call_interim",
+                        "data": {"speaker": "caller", "text": str(msg.get("text") or "")},
+                    })
+
+            elif mtype == "caller_utterance":
+                if hub.real_call_state == "active" and hub.real_session:
+                    text = str(msg.get("text") or "").strip()
+                    if text:
+                        await hub.broadcast_real_call({"type": "call_interim", "data": {"speaker": "caller", "text": ""}})
+                        asyncio.create_task(
+                            process_caller_utterance(
+                                hub.real_session,
+                                text,
+                                hub.broadcast_real_call,
+                                ai_victim_reply=False,
+                            )
+                        )
+    except WebSocketDisconnect:
+        if hub.remote_caller_ws is ws:
+            hub.remote_caller_ws = None
+            if hub.real_call_state in ("ringing", "active"):
+                await hub.cleanup_real_call(send_post_call=(hub.real_call_state == "active"))
+
+
+@app.websocket("/ws/call")
+async def ws_call(ws: WebSocket) -> None:
+    """AI Victim mode on laptop: presenter speaks as Caller on laptop mic, AI replies as Auntie Mei."""
+    await ws.accept()
+    session: CallSession | None = None
+    stt: LiveTranscriberBridge | None = None
+
+    async def safe_emit(payload: dict[str, Any]) -> None:
+        with contextlib.suppress(Exception):
+            await ws.send_json(payload)
 
     try:
         while True:
@@ -280,63 +413,65 @@ async def ws_call(ws: WebSocket) -> None:
             mtype = msg.get("type")
 
             if mtype == "start_call":
-                await stop_live_transcriber()
-                pin = str(msg.get("pin") or "")
-                force_mock = bool(msg.get("force_mock", False))
-                caller = str(msg.get("caller") or "+65 8912 3401 (Unknown)").strip()
-                is_mock = resolve_mock_mode(pin=pin, force_mock=force_mock)
+                if stt:
+                    await stt.stop()
+                    stt = None
+                caller = str(msg.get("caller") or "+65 8912 3401").strip()
+                force_mock = bool(msg.get("force_mock", hub.force_mock))
+                is_mock = resolve_mock_mode(force_mock=force_mock)
 
-                session = CallSession(caller=caller, mock=is_mock)
-                await safe_emit({
-                    "type": "call_started",
-                    "data": {
-                        "caller": session.caller,
-                        "mock": session.mock,
-                        "models": MODELS,
-                    },
-                })
+                session = CallSession(caller=caller, mock=is_mock, mode="ai_victim")
+                await safe_emit({"type": "call_started", "data": {"caller": caller, "mock": is_mock}})
                 await emit_opening_greeting(session, safe_emit)
 
-                if not session.mock:
-                    audio_queue = asyncio.Queue(maxsize=400)
-                    live_task = asyncio.create_task(run_gemini_live_transcriber(session, audio_queue))
+                if not is_mock:
+                    async def on_interim(speaker: str, text: str) -> None:
+                        await safe_emit({"type": "call_interim", "data": {"speaker": speaker, "text": text}})
+
+                    async def on_final(text: str) -> None:
+                        if session:
+                            asyncio.create_task(
+                                process_caller_utterance(session, text, safe_emit, ai_victim_reply=True)
+                            )
+
+                    async def on_fallback(speaker: str) -> None:
+                        await safe_emit({"type": "stt_fallback", "data": {"speaker": speaker}})
+
+                    stt = LiveTranscriberBridge("caller", on_interim, on_final, on_fallback)
+                    stt.start()
 
             elif mtype == "audio_chunk":
-                if session and not session.mock and audio_queue is not None:
-                    b64 = msg.get("data", "")
-                    if b64:
-                        pcm_bytes = base64.b64decode(b64)
-                        if not audio_queue.full():
-                            audio_queue.put_nowait(pcm_bytes)
+                if session and not session.mock and stt and msg.get("data"):
+                    stt.push_pcm(base64.b64decode(msg["data"]))
 
             elif mtype == "audio_commit":
-                if session and not session.mock and audio_queue is not None:
-                    if not audio_queue.full():
-                        audio_queue.put_nowait("COMMIT")
+                if session and not session.mock and stt:
+                    stt.commit()
 
             elif mtype == "caller_interim":
                 if session:
-                    await safe_emit({
-                        "type": "call_interim",
-                        "data": {"speaker": "caller", "text": str(msg.get("text") or "")},
-                    })
+                    await safe_emit({"type": "call_interim", "data": {"speaker": "caller", "text": str(msg.get("text") or "")}})
 
             elif mtype == "caller_utterance":
                 if session:
                     text = str(msg.get("text") or "").strip()
                     if text:
                         await safe_emit({"type": "call_interim", "data": {"speaker": "caller", "text": ""}})
-                        asyncio.create_task(process_caller_utterance(session, text, safe_emit))
+                        asyncio.create_task(process_caller_utterance(session, text, safe_emit, ai_victim_reply=True))
 
             elif mtype == "end_call":
-                await stop_live_transcriber()
+                if stt:
+                    await stt.stop()
+                    stt = None
                 if session:
                     active = session
                     session = None
-                    await safe_emit({"type": "post_call_loading", "data": {"mock": active.mock}})
-                    post_result = await generate_post_call_result(active)
-                    await safe_emit({"type": "post_call", "data": post_result})
+                    await safe_emit({"type": "post_call_loading", "data": {}})
+                    result = await generate_post_call_result(active)
+                    await safe_emit({"type": "post_call", "data": result})
     except WebSocketDisconnect:
-        await stop_live_transcriber()
+        if stt:
+            await stt.stop()
     except Exception:
-        await stop_live_transcriber()
+        if stt:
+            await stt.stop()

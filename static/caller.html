@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ScamSlayer05 — SMS Sender (/caller)</title>
+  <title>ScamSlayer05 — Caller Device (/caller)</title>
   <style>
     * { box-sizing: border-box; }
     body {
       margin: 0;
       min-height: 100vh;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
       background: radial-gradient(circle at top, #1e293b 0%, #070b14 80%);
       color: #f8fafc;
       padding: 20px;
@@ -19,44 +19,47 @@
     }
     .card {
       width: 100%;
-      max-width: 430px;
-      background: rgba(30, 41, 59, 0.92);
-      border: 1px solid #334155;
+      max-width: 420px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.2);
       border-radius: 22px;
       padding: 20px;
       box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
     }
-    .top-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 6px;
+    h1 { margin: 0 0 4px; font-size: 19px; font-weight: 800; }
+    .sub { margin: 0 0 16px; font-size: 13px; color: #94a3b8; line-height: 1.4; }
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: #0b1120;
+      padding: 5px;
+      border-radius: 12px;
+      margin-bottom: 16px;
     }
-    h1 { margin: 0; font-size: 19px; font-weight: 800; }
-    .badge {
-      font-size: 10.5px;
-      font-weight: 800;
-      padding: 4px 9px;
-      border-radius: 999px;
-      background: #854d0e;
-      color: #fef08a;
+    .tab {
+      padding: 9px;
+      text-align: center;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #94a3b8;
+      border-radius: 9px;
+      cursor: pointer;
     }
-    .badge.live { background: #065f46; color: #a7f3d0; }
-    p { margin: 0 0 14px; font-size: 13px; color: #cbd5e1; line-height: 1.45; }
-    label { display: block; font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 4px; }
+    .tab.active { background: #2563eb; color: #ffffff; }
+    label { display: block; font-size: 12px; font-weight: 600; color: #cbd5e1; margin-bottom: 5px; }
     input, textarea {
       width: 100%;
       padding: 10px 12px;
       border-radius: 10px;
-      border: 1px solid #475569;
+      border: 1px solid #334155;
       background: #0b1120;
       color: #f8fafc;
       font-size: 14px;
       margin-bottom: 12px;
       font-family: inherit;
     }
-    textarea { min-height: 88px; resize: vertical; }
+    textarea { min-height: 82px; resize: vertical; }
     .btn {
       width: 100%;
       padding: 12px;
@@ -64,11 +67,15 @@
       border-radius: 12px;
       background: #2563eb;
       color: #ffffff;
-      font-size: 15px;
-      font-weight: 800;
+      font-size: 14.5px;
+      font-weight: 700;
       cursor: pointer;
     }
     .btn:hover { background: #1d4ed8; }
+    .btn.green { background: #059669; }
+    .btn.green:hover { background: #047857; }
+    .btn.red { background: #dc2626; }
+    .btn.red:hover { background: #b91c1c; }
     .status {
       margin-top: 10px;
       font-size: 12.5px;
@@ -76,123 +83,282 @@
       min-height: 18px;
       font-weight: 600;
     }
-    .presets {
-      margin-top: 16px;
+    .transcript {
+      margin-top: 14px;
+      background: #0b1120;
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      padding: 10px;
+      max-height: 220px;
+      overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 6px;
+      font-size: 12.5px;
+    }
+    .t-line { color: #e2e8f0; line-height: 1.38; }
+    .t-line strong { color: #93c5fd; }
+    .presets {
+      margin-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
     }
     .preset-btn {
       text-align: left;
-      padding: 10px 12px;
+      padding: 9px 11px;
       border-radius: 10px;
-      border: 1px solid #475569;
-      background: #0f172a;
+      border: 1px solid #334155;
+      background: #0b1120;
       color: #e2e8f0;
       font-size: 12.5px;
-      line-height: 1.38;
       cursor: pointer;
     }
-    .preset-btn:hover { border-color: #60a5fa; background: #1e293b; }
-    .tag {
-      font-size: 10px;
-      font-weight: 800;
-      padding: 2px 6px;
-      border-radius: 99px;
-      margin-right: 5px;
-    }
-    .tag.scam { background: #7f1d1d; color: #fecaca; }
-    .tag.safe { background: #064e3b; color: #a7f3d0; }
+    .preset-btn:hover { border-color: #60a5fa; }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
   <div class="card">
-    <div class="top-row">
-      <h1>📱 Fake SMS Sender (/caller)</h1>
-      <span id="mode-pill" class="badge">MOCK</span>
+    <h1>📱 Caller Device</h1>
+    <p class="sub">Act as the caller from your phone — call the laptop screen or send an SMS.</p>
+
+    <div class="tabs">
+      <div class="tab active" data-tab="call">Call</div>
+      <div class="tab" data-tab="sms">Send SMS</div>
     </div>
-    <p>
-      Push a simulated SMS from your phone to the <strong>ScamSlayer05</strong> screen on the laptop to trigger the 4 parallel scam checks.
-    </p>
 
-    <label for="pin">Demo PIN (optional — leave blank for Mock Mode)</label>
-    <input id="pin" type="password" placeholder="Enter DEMO_PIN for Live Gemini checks" autocomplete="off" />
+    <!-- CALL TAB -->
+    <div id="tab-call">
+      <label for="caller-id">Caller ID shown on laptop</label>
+      <input id="caller-id" value="+65 8912 3401 (Unknown)" />
 
-    <label for="sender">Sender ID / Number</label>
-    <input id="sender" value="+65 8123 4567" />
+      <button class="btn green" id="dial-btn">Call Laptop</button>
+      <button class="btn red hidden" id="hangup-btn">Hang Up</button>
+      <div class="status" id="call-status">Ready to call.</div>
 
-    <label for="text">SMS Message</label>
-    <textarea id="text">URGENT: Your DBS account is suspended. Verify via Singpass within 24 hours at https://dbs-sg-verify.xyz/login</textarea>
+      <div id="caller-transcript" class="transcript hidden"></div>
+    </div>
 
-    <button class="btn" id="push-btn">Send Fake SMS to Phone Screen</button>
-    <div class="status" id="status"></div>
+    <!-- SEND SMS TAB -->
+    <div id="tab-sms" class="hidden">
+      <label for="sms-sender">Sender</label>
+      <input id="sms-sender" value="+65 8123 4567" />
 
-    <div class="presets">
-      <button class="preset-btn" data-sender="+65 8123 4567" data-text="URGENT: Your DBS account is suspended. Verify via Singpass within 24 hours at https://dbs-sg-verify.xyz/login">
-        <span class="tag scam">LINK SCAM</span> Fake DBS Singpass Phishing (triggers Managed Link Agent)
-      </button>
-      <button class="preset-btn" data-sender="SPF-ALERT" data-text="Singapore Police Force: An arrest warrant has been issued under your NRIC. Call +65 8899 1122 immediately.">
-        <span class="tag scam">NO LINK</span> Fake SPF Warrant (skips Link Agent to save cost)
-      </button>
-      <button class="preset-btn" data-sender="SingPost-SG" data-text="SingPost: Your parcel SG99281 cannot be delivered due to unpaid S$2.99 customs fee. Pay at https://bit.ly/sgpost-fee">
-        <span class="tag scam">SHORT URL</span> Fake SingPost Parcel Lure (`bit.ly` shortener)
-      </button>
-      <button class="preset-btn" data-sender="Auntie Ling" data-text="Morning Mei! Are we still meeting at Tiong Bahru Market for kopi at 10am?">
-        <span class="tag safe">SAFE</span> Normal Friend SMS
-      </button>
+      <label for="sms-text">Message</label>
+      <textarea id="sms-text">URGENT: Your DBS account is suspended. Verify via Singpass within 24 hours at https://dbs-sg-verify.xyz/login</textarea>
+
+      <button class="btn" id="sms-send-btn">Send SMS</button>
+      <div class="status" id="sms-status"></div>
+
+      <div class="presets">
+        <button class="preset-btn" data-sender="Ah Kow" data-text="Hey, you still owe me $15 from coffee yesterday. PayNow me when free lah.">
+          Normal: Saved contact (Ah Kow, $15)
+        </button>
+        <button class="preset-btn" data-sender="+65 8412 9903" data-text="Hey, you still owe me $15 from yesterday. Please PayNow to this number soon.">
+          Suspicious: Unknown number ($15)
+        </button>
+        <button class="preset-btn" data-sender="+65 8123 4567" data-text="URGENT: Your DBS account is suspended. Verify via Singpass within 24 hours at https://dbs-sg-verify.xyz/login">
+          Scam: Fake DBS + Singpass link
+        </button>
+      </div>
     </div>
   </div>
 
   <script>
-    const statusEl = document.getElementById("status");
-    const pinEl = document.getElementById("pin");
-    const modePill = document.getElementById("mode-pill");
+    // Tabs
+    document.querySelectorAll(".tab").forEach(tab => {
+      tab.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+        tab.classList.add("active");
+        const target = tab.dataset.tab;
+        document.getElementById("tab-call").classList.toggle("hidden", target !== "call");
+        document.getElementById("tab-sms").classList.toggle("hidden", target !== "sms");
+      });
+    });
 
-    // Pre-fill PIN from URL hash (#pin=...) if opened from an unlocked laptop tab, then clear hash from address bar
-    if (location.hash.startsWith("#pin=")) {
-      pinEl.value = decodeURIComponent(location.hash.slice(5));
-      history.replaceState(null, "", location.pathname);
+    // --- Real Call WebSocket (/ws/remote_call) ---
+    let ws = null;
+    let inCall = false;
+    let audioCtx = null;
+    let mediaStream = null;
+    let processor = null;
+    let speechRec = null;
+
+    const callStatus = document.getElementById("call-status");
+    const dialBtn = document.getElementById("dial-btn");
+    const hangupBtn = document.getElementById("hangup-btn");
+    const transcriptEl = document.getElementById("caller-transcript");
+
+    function floatTo16kPcmB64(float32, inputRate) {
+      const ratio = inputRate / 16000;
+      const outLen = Math.floor(float32.length / ratio);
+      const int16 = new Int16Array(outLen);
+      for (let i = 0; i < outLen; i++) {
+        const s = Math.max(-1, Math.min(1, float32[Math.floor(i * ratio)]));
+        int16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+      }
+      const bytes = new Uint8Array(int16.buffer);
+      let bin = "";
+      for (let i = 0; i < bytes.byteLength; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin);
     }
 
-    async function checkPinBadge() {
-      const headers = {};
-      if (pinEl.value.trim()) headers["X-Demo-Pin"] = pinEl.value.trim();
-      const res = await fetch("/api/config", { headers });
-      const cfg = await res.json();
-      modePill.textContent = cfg.mock_mode ? "MOCK MODE" : "LIVE AI";
-      modePill.className = "badge" + (cfg.mock_mode ? "" : " live");
+    function startCallerWebSpeech() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) return;
+      if (speechRec) { try { speechRec.stop(); } catch (_) {} }
+      speechRec = new SR();
+      speechRec.continuous = true;
+      speechRec.interimResults = true;
+      speechRec.lang = "en-SG";
+      speechRec.onresult = (ev) => {
+        let interim = "";
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          const txt = ev.results[i][0].transcript;
+          if (ev.results[i].isFinal && txt.trim()) {
+            ws?.readyState === 1 && ws.send(JSON.stringify({ type: "caller_utterance", text: txt.trim() }));
+          } else {
+            interim += txt;
+          }
+        }
+        ws?.readyState === 1 && ws.send(JSON.stringify({ type: "caller_interim", text: interim }));
+      };
+      speechRec.onend = () => { if (inCall && speechRec) { try { speechRec.start(); } catch (_) {} } };
+      try { speechRec.start(); } catch (_) {}
     }
-    pinEl.addEventListener("input", checkPinBadge);
-    checkPinBadge();
 
+    async function startCallerMic(useMock) {
+      if (useMock) { startCallerWebSpeech(); return; }
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        });
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+        const src = audioCtx.createMediaStreamSource(mediaStream);
+        processor = audioCtx.createScriptProcessor(4096, 1, 1);
+        let hadSpeech = false;
+        let silenceSince = 0;
+        processor.onaudioprocess = (e) => {
+          if (!inCall || !ws || ws.readyState !== 1) return;
+          const buf = e.inputBuffer.getChannelData(0);
+          let sq = 0;
+          for (let i = 0; i < buf.length; i++) sq += buf[i] * buf[i];
+          const rms = Math.sqrt(sq / buf.length);
+          ws.send(JSON.stringify({ type: "caller_audio_chunk", data: floatTo16kPcmB64(buf, audioCtx.sampleRate) }));
+          const now = performance.now();
+          if (rms > 0.016) { hadSpeech = true; silenceSince = 0; }
+          else if (hadSpeech) {
+            if (!silenceSince) silenceSince = now;
+            else if (now - silenceSince > 1050) {
+              hadSpeech = false; silenceSince = 0;
+              ws.send(JSON.stringify({ type: "caller_audio_commit" }));
+            }
+          }
+        };
+        src.connect(processor);
+        processor.connect(audioCtx.destination);
+      } catch (_) {
+        startCallerWebSpeech();
+      }
+    }
+
+    function stopCallerMic() {
+      inCall = false;
+      if (speechRec) { const s = speechRec; speechRec = null; try { s.stop(); } catch (_) {} }
+      if (processor) { try { processor.disconnect(); } catch (_) {} processor = null; }
+      if (audioCtx) { try { audioCtx.close(); } catch (_) {} audioCtx = null; }
+      if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
+    }
+
+    function resetCallUi(message) {
+      stopCallerMic();
+      dialBtn.classList.remove("hidden");
+      hangupBtn.classList.add("hidden");
+      callStatus.textContent = message;
+    }
+
+    function appendLine(speaker, text) {
+      transcriptEl.classList.remove("hidden");
+      const div = document.createElement("div");
+      div.className = "t-line";
+      div.innerHTML = `<strong>${speaker === "caller" ? "Caller (You)" : "Victim"}:</strong> ${text}`;
+      transcriptEl.appendChild(div);
+      transcriptEl.scrollTop = transcriptEl.scrollHeight;
+    }
+
+    dialBtn.addEventListener("click", () => {
+      if (ws) { try { ws.close(); } catch (_) {} }
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      ws = new WebSocket(`${proto}//${location.host}/ws/remote_call`);
+      transcriptEl.innerHTML = "";
+      transcriptEl.classList.add("hidden");
+      dialBtn.classList.add("hidden");
+      hangupBtn.classList.remove("hidden");
+      callStatus.textContent = "Dialing laptop...";
+
+      ws.onopen = () => {
+        ws.send(JSON.stringify({
+          type: "dial",
+          caller: document.getElementById("caller-id").value.trim() || "+65 8912 3401",
+        }));
+      };
+      ws.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "ringing_laptop") {
+          callStatus.textContent = msg.data.phones_connected > 0
+            ? "Ringing laptop... waiting for answer."
+            : "Open the main app on the laptop first.";
+        } else if (msg.type === "real_call_answered") {
+          inCall = true;
+          callStatus.textContent = "Connected — speak into your mic as Caller.";
+          startCallerMic(msg.data.mock);
+        } else if (msg.type === "stt_fallback") {
+          startCallerWebSpeech();
+        } else if (msg.type === "call_line") {
+          appendLine(msg.data.speaker, msg.data.text);
+        } else if (msg.type === "real_call_declined") {
+          resetCallUi("Call declined.");
+        } else if (msg.type === "real_call_ended") {
+          resetCallUi("Call ended.");
+        }
+      };
+      ws.onclose = () => {
+        if (inCall) resetCallUi("Disconnected.");
+      };
+    });
+
+    hangupBtn.addEventListener("click", () => {
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "hangup" }));
+      resetCallUi("Call ended.");
+    });
+
+    // --- Send SMS ---
+    const smsStatus = document.getElementById("sms-status");
     async function pushSms(sender, text) {
-      statusEl.textContent = "Sending SMS to laptop phone screen...";
-      const headers = { "Content-Type": "application/json" };
-      const pin = pinEl.value.trim();
-      if (pin) headers["X-Demo-Pin"] = pin;
-
+      smsStatus.textContent = "Sending...";
       const res = await fetch("/api/sms/push", {
         method: "POST",
-        headers,
-        body: JSON.stringify({ sender, text, pin: pin || null }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sender, text }),
       });
       const data = await res.json();
-      const modeLabel = data.mock ? "Mock Mode" : "Live Gemini API";
-      statusEl.textContent = `✓ Delivered to ${data.recipients} phone screen(s) [${modeLabel}].`;
-      checkPinBadge();
+      smsStatus.textContent = data.recipients > 0
+        ? `Sent to laptop screen (${data.recipients} connected).`
+        : "Sent (open the main page on the laptop to see it live).";
     }
 
-    document.getElementById("push-btn").addEventListener("click", () => {
+    document.getElementById("sms-send-btn").addEventListener("click", () => {
       pushSms(
-        document.getElementById("sender").value.trim() || "Unknown",
-        document.getElementById("text").value.trim()
+        document.getElementById("sms-sender").value.trim() || "Unknown",
+        document.getElementById("sms-text").value.trim()
       );
     });
 
     document.querySelectorAll(".preset-btn").forEach(btn => {
       btn.addEventListener("click", () => {
-        document.getElementById("sender").value = btn.dataset.sender;
-        document.getElementById("text").value = btn.dataset.text;
+        document.getElementById("sms-sender").value = btn.dataset.sender;
+        document.getElementById("sms-text").value = btn.dataset.text;
         pushSms(btn.dataset.sender, btn.dataset.text);
       });
     });
