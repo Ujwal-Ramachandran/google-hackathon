@@ -193,6 +193,14 @@ def generate_alert_siren_wav(sample_rate: int = 24000) -> bytes:
     return buf.getvalue()
 
 
+SG_SPEECH_VOCABULARY = [
+    "Singpass", "PayNow", "ScamShield", "1799", "NRIC", "OTP",
+    "DBS", "POSB", "OCBC", "UOB", "SPF", "Singapore Police Force",
+    "MAS", "Monetary Authority of Singapore", "CPF", "IRAS", "ICA", "MOH",
+    "SingPost", "SingHealth", "Tan Tock Seng", "Tiong Bahru", "HDB",
+]
+
+
 def open_live_transcribe_session():
     """Open an async Live API session with gemini-3.5-transcribe-live for 16kHz PCM audio streaming."""
     client = get_genai_client()
@@ -200,6 +208,7 @@ def open_live_transcribe_session():
         response_modalities=["TEXT"],
         input_audio_transcription=types.AudioTranscriptionConfig(
             language_codes=[],
+            custom_vocabulary=SG_SPEECH_VOCABULARY,
         ),
     )
     return client.aio.live.connect(model=MODELS["transcribe_live"], config=live_config)
