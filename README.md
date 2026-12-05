@@ -2,6 +2,9 @@
 
 **An AI Scam Shield for Phone Calls and SMS in Singapore — Built with Gemini & Deployed on Google Cloud Run (`asia-southeast1`).**
 
+- **Live Demo (Phone Screen + Laptop Mic):** https://scamslayer05-110881891276.asia-southeast1.run.app
+- **Fake SMS Sender (`/caller` for 2nd device):** https://scamslayer05-110881891276.asia-southeast1.run.app/caller
+
 ---
 
 ## Why ScamSlayer05?
