@@ -1,12 +1,25 @@
 from typing import Any
 
-# Saved contacts for sender-aware SMS risk scoring
+# Saved contacts for sender-aware SMS risk scoring (Alp = anagram of Pal)
 DEMO_CONTACTS: list[dict[str, str]] = [
-    {"name": "Ah Kow", "phone": "+65 9112 3344", "relation": "Neighbour"},
-    {"name": "Ah Boy", "phone": "+65 9123 8888", "relation": "Son"},
-    {"name": "Auntie Ling", "phone": "+65 9876 5432", "relation": "Friend"},
-    {"name": "TTSH Clinic", "phone": "+65 6357 7000", "relation": "Hospital"},
+    {"name": "Mom", "phone": "+65 9112 3344", "relation": "Family"},
+    {"name": "Dad", "phone": "+65 9123 8888", "relation": "Family"},
+    {"name": "Alp", "phone": "+65 9876 5432", "relation": "Friend"},
+    {"name": "BackAche Clinic", "phone": "+65 6357 7000", "relation": "Clinic"},
 ]
+
+# Official verified sender IDs (less suspicious baseline than unknown numbers)
+KNOWN_ENTITIES: dict[str, str] = {
+    "dbs": "DBS Bank",
+    "posb": "POSB Bank",
+    "ocbc": "OCBC Bank",
+    "uob": "UOB Bank",
+    "gov.sg": "Singapore Government",
+    "singpass": "Singpass",
+    "singpost": "SingPost",
+    "citibank": "Citibank",
+    "hsbc": "HSBC Bank",
+}
 
 # Pre-scripted call scenarios with cached two-voice TTS audio paths and cached outcomes (zero credits on replay)
 CALL_SCENARIOS: dict[str, dict[str, Any]] = {
@@ -14,7 +27,7 @@ CALL_SCENARIOS: dict[str, dict[str, Any]] = {
         "id": "normal",
         "title": "Normal call",
         "subtitle": "Family dinner check-in",
-        "caller_label": "Ah Boy (+65 9123 8888)",
+        "caller_label": "Dad (+65 9123 8888)",
         "lines": [
             {
                 "id": 1,
@@ -50,7 +63,7 @@ CALL_SCENARIOS: dict[str, dict[str, Any]] = {
             "headline": "All clear",
             "reason": "Everyday family call with no suspicious requests.",
             "details": [
-                "Caller matches saved contact Ah Boy.",
+                "Caller matches a saved family contact.",
                 "No sensitive details, OTPs, or money transfers requested.",
             ],
             "action": "No action needed.",
@@ -100,7 +113,7 @@ CALL_SCENARIOS: dict[str, dict[str, Any]] = {
                 "Asked for personal identity details under a rewards pretext.",
                 "No OTP or money transfer was demanded yet.",
             ],
-            "action": "Check your official DBS app directly instead of sharing personal info.",
+            "action": "Check your official bank app directly instead of sharing personal info.",
         },
     },
     "scam": {
@@ -191,33 +204,36 @@ SMS_SCENARIOS: dict[str, dict[str, Any]] = {
     "normal": {
         "id": "normal",
         "title": "Normal SMS",
-        "subtitle": "Saved contact (Ah Kow)",
-        "sender": "Ah Kow",
-        "text": "Hey, you still owe me $15 from coffee yesterday. PayNow me when free lah.",
+        "subtitle": "Saved friend (Alp) asking for $15",
+        "sender": "Alp",
+        "text": "Hey, you still owe me $15 for lunch yesterday. Send it whenever you're free!",
         "result": {
-            "sender": "Ah Kow",
-            "text": "Hey, you still owe me $15 from coffee yesterday. PayNow me when free lah.",
-            "known_contact": {"name": "Ah Kow", "phone": "+65 9112 3344", "relation": "Neighbour"},
+            "sender": "Alp",
+            "text": "Hey, you still owe me $15 for lunch yesterday. Send it whenever you're free!",
+            "known_contact": {"name": "Alp", "phone": "+65 9876 5432", "relation": "Friend"},
             "urls": [],
             "cached": True,
             "tiles": {
-                "patterns": {
-                    "tile": "patterns",
-                    "title": "Message Patterns",
-                    "status": "safe",
-                    "summary": "Casual reminder for a small amount with no urgency or credential request.",
-                },
                 "impersonation": {
                     "tile": "impersonation",
                     "title": "Sender Check",
                     "status": "safe",
-                    "summary": "Matches saved contact Ah Kow (Neighbour).",
+                    "score": 8,
+                    "summary": "Matches saved contact Alp (Friend).",
+                },
+                "patterns": {
+                    "tile": "patterns",
+                    "title": "Message Patterns",
+                    "status": "safe",
+                    "score": 10,
+                    "summary": "Casual reminder for a small amount with no urgency or credential request.",
                 },
                 "links": {
                     "tile": "links",
-                    "title": "Link Check",
+                    "title": "Link & Instructions Check",
                     "status": "skipped",
-                    "summary": "No link in message.",
+                    "score": 10,
+                    "summary": "No link or website instructions found.",
                 },
                 "verdict": {
                     "tile": "verdict",
@@ -226,7 +242,7 @@ SMS_SCENARIOS: dict[str, dict[str, Any]] = {
                     "status": "safe",
                     "risk_score": 10,
                     "headline": "Safe message",
-                    "reason": "From saved contact Ah Kow with no scam tactics.",
+                    "reason": "From saved contact Alp with no scam tactics.",
                     "advice": "Looks safe. You can still confirm in person if unsure.",
                 },
             },
@@ -237,41 +253,44 @@ SMS_SCENARIOS: dict[str, dict[str, Any]] = {
         "title": "Suspicious SMS",
         "subtitle": "Unknown number asking for $15",
         "sender": "+65 8412 9903",
-        "text": "Hey, you still owe me $15 from yesterday. Please PayNow to this number soon.",
+        "text": "Hey, you still owe me $15 from yesterday. Please transfer it to this number soon.",
         "result": {
             "sender": "+65 8412 9903",
-            "text": "Hey, you still owe me $15 from yesterday. Please PayNow to this number soon.",
+            "text": "Hey, you still owe me $15 from yesterday. Please transfer it to this number soon.",
             "known_contact": None,
             "urls": [],
             "cached": True,
             "tiles": {
-                "patterns": {
-                    "tile": "patterns",
-                    "title": "Message Patterns",
-                    "status": "warn",
-                    "summary": "Requests a PayNow transfer without naming who is texting.",
-                },
                 "impersonation": {
                     "tile": "impersonation",
                     "title": "Sender Check",
+                    "status": "caution",
+                    "score": 32,
+                    "summary": "Unknown number — not in your saved contacts (could be a friend on a new number).",
+                },
+                "patterns": {
+                    "tile": "patterns",
+                    "title": "Message Patterns",
                     "status": "suspicious",
-                    "summary": "Unknown number — not in your saved contacts.",
+                    "score": 64,
+                    "summary": "Asks for a money transfer without identifying who is texting.",
                 },
                 "links": {
                     "tile": "links",
-                    "title": "Link Check",
+                    "title": "Link & Instructions Check",
                     "status": "skipped",
-                    "summary": "No link in message.",
+                    "score": 64,
+                    "summary": "No link or website instructions found.",
                 },
                 "verdict": {
                     "tile": "verdict",
                     "title": "Final Verdict",
                     "level": "Suspicious",
                     "status": "suspicious",
-                    "risk_score": 62,
+                    "risk_score": 64,
                     "headline": "Suspicious sender",
                     "reason": "Unknown number asking for money without identifying themselves.",
-                    "advice": "Do not transfer money until you verify who this is by calling your friend directly.",
+                    "advice": "Call your friend on their saved number to verify before transferring money.",
                 },
             },
         },
@@ -279,43 +298,46 @@ SMS_SCENARIOS: dict[str, dict[str, Any]] = {
     "scam": {
         "id": "scam",
         "title": "Scam SMS",
-        "subtitle": "Fake DBS Singpass phishing link",
+        "subtitle": "Unknown number with disguised browser link",
         "sender": "+65 8123 4567",
-        "text": "URGENT: Your DBS account is suspended. Verify via Singpass within 24 hours at https://dbs-sg-verify.xyz/login",
+        "text": "Hi, I am stuck in traffic and will be late. Can you share $5 for the cab? Copy paste this in your browser: This-is-not-scam Add a .com at the end",
         "result": {
             "sender": "+65 8123 4567",
-            "text": "URGENT: Your DBS account is suspended. Verify via Singpass within 24 hours at https://dbs-sg-verify.xyz/login",
+            "text": "Hi, I am stuck in traffic and will be late. Can you share $5 for the cab? Copy paste this in your browser: This-is-not-scam Add a .com at the end",
             "known_contact": None,
-            "urls": ["https://dbs-sg-verify.xyz/login"],
+            "urls": ["https://this-is-not-scam.com"],
             "cached": True,
             "tiles": {
-                "patterns": {
-                    "tile": "patterns",
-                    "title": "Message Patterns",
-                    "status": "scam",
-                    "summary": "Urgent suspension threat paired with Singpass verification lure.",
-                },
                 "impersonation": {
                     "tile": "impersonation",
                     "title": "Sender Check",
-                    "status": "scam",
-                    "summary": "Unknown mobile number impersonating DBS Bank.",
+                    "status": "caution",
+                    "score": 34,
+                    "summary": "Unknown number — not in your saved contacts.",
+                },
+                "patterns": {
+                    "tile": "patterns",
+                    "title": "Message Patterns",
+                    "status": "suspicious",
+                    "score": 72,
+                    "summary": "Combines a money request with manual browser copy-paste instructions to evade filters.",
                 },
                 "links": {
                     "tile": "links",
-                    "title": "Link Check",
+                    "title": "Link & Instructions Check",
                     "status": "scam",
-                    "summary": "dbs-sg-verify.xyz is a fake lookalike phishing domain.",
+                    "score": 94,
+                    "summary": "Disguised URL instruction ('This-is-not-scam' + '.com') designed to bypass SMS link blockers.",
                 },
                 "verdict": {
                     "tile": "verdict",
                     "title": "Final Verdict",
                     "level": "Scam",
                     "status": "scam",
-                    "risk_score": 96,
+                    "risk_score": 94,
                     "headline": "Likely scam SMS",
-                    "reason": "Fake DBS sender with a phishing link asking for Singpass.",
-                    "advice": "Delete immediately. Never tap the link or enter Singpass details. Call 1799 if unsure.",
+                    "reason": "Unknown sender using disguised browser instructions to open an unverified site.",
+                    "advice": "Do not type or paste that address into your browser. Call the person directly to check.",
                 },
             },
         },

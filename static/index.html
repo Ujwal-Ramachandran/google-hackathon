@@ -537,15 +537,41 @@
     }
     .check-summary { font-size: 12.5px; color: #475569; line-height: 1.38; }
 
-    /* Suspicion Scale Bar */
+    /* Live Progressive Suspicion Meter */
+    .meter-card {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .meter-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .meter-track {
+      height: 8px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      transition: width 0.35s ease, background 0.25s ease;
+      background: var(--safe);
+    }
     .scale-bar {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 4px;
-      background: #ffffff;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 6px;
     }
     .scale-step {
       text-align: center;
@@ -634,7 +660,7 @@
         <div class="section-label">Demo Scenarios (Cached)</div>
         <button class="scenario-card" data-sms-scenario="normal">
           <div class="scenario-title"><span>Normal SMS</span><span class="dot safe"></span></div>
-          <div class="scenario-sub">Saved contact (Ah Kow) asking for $15</div>
+          <div class="scenario-sub">Saved friend (Alp) asking for $15</div>
         </button>
         <button class="scenario-card" data-sms-scenario="suspicious">
           <div class="scenario-title"><span>Suspicious SMS</span><span class="dot suspicious"></span></div>
@@ -642,7 +668,7 @@
         </button>
         <button class="scenario-card" data-sms-scenario="scam">
           <div class="scenario-title"><span>Scam SMS</span><span class="dot scam"></span></div>
-          <div class="scenario-sub">Fake DBS link asking for Singpass</div>
+          <div class="scenario-sub">Disguised browser link ("add .com")</div>
         </button>
       </div>
 
@@ -651,7 +677,7 @@
         <div class="live-box">
           <div>
             <label for="custom-sender">Sender</label>
-            <input id="custom-sender" placeholder="e.g. Ah Kow or +65 8123 4567" />
+            <input id="custom-sender" placeholder="e.g. Mom, Alp, DBS, or +65 8123 4567" />
           </div>
           <div>
             <label for="custom-text">Message</label>
@@ -722,11 +748,18 @@
         <div class="phone-body hidden" id="phone-sms">
           <div id="sms-banner" class="alert-banner hidden"></div>
 
-          <div class="scale-bar" id="sms-scale">
-            <div class="scale-step" data-scale="safe">Safe</div>
-            <div class="scale-step" data-scale="caution">Caution</div>
-            <div class="scale-step" data-scale="suspicious">Suspicious</div>
-            <div class="scale-step" data-scale="scam">Scam</div>
+          <div class="meter-card">
+            <div class="meter-head">
+              <span>Suspicion Meter</span>
+              <span id="meter-label" style="color:var(--text-muted);">Waiting...</span>
+            </div>
+            <div class="meter-track"><div id="meter-fill" class="meter-fill"></div></div>
+            <div class="scale-bar" id="sms-scale">
+              <div class="scale-step" data-scale="safe">Safe</div>
+              <div class="scale-step" data-scale="caution">Caution</div>
+              <div class="scale-step" data-scale="suspicious">Suspicious</div>
+              <div class="scale-step" data-scale="scam">Scam</div>
+            </div>
           </div>
 
           <div class="sms-card">
@@ -740,17 +773,17 @@
           </div>
 
           <div class="sms-checks">
-            <div class="check-row" id="check-patterns">
-              <div class="check-head"><span>Message Patterns</span><span class="check-status" id="st-patterns">Idle</span></div>
-              <div class="check-summary" id="sm-patterns">Checks urgency, threats, and credential lures.</div>
-            </div>
             <div class="check-row" id="check-impersonation">
-              <div class="check-head"><span>Sender Check</span><span class="check-status" id="st-impersonation">Idle</span></div>
-              <div class="check-summary" id="sm-impersonation">Checks saved contacts vs unknown or spoofed senders.</div>
+              <div class="check-head"><span>1. Sender Check</span><span class="check-status" id="st-impersonation">Idle</span></div>
+              <div class="check-summary" id="sm-impersonation">Checks saved contacts, known banks/entities, or unknown numbers.</div>
+            </div>
+            <div class="check-row" id="check-patterns">
+              <div class="check-head"><span>2. Message Patterns</span><span class="check-status" id="st-patterns">Idle</span></div>
+              <div class="check-summary" id="sm-patterns">Checks urgency, money requests, and disguised browser instructions.</div>
             </div>
             <div class="check-row" id="check-links">
-              <div class="check-head"><span>Link Check</span><span class="check-status" id="st-links">Idle</span></div>
-              <div class="check-summary" id="sm-links">Runs link agent only when a URL is present.</div>
+              <div class="check-head"><span>3. Link &amp; Instructions Check</span><span class="check-status" id="st-links">Idle</span></div>
+              <div class="check-summary" id="sm-links">Checks URLs and obfuscated website instructions (e.g. "add .com").</div>
             </div>
           </div>
         </div>
@@ -1311,34 +1344,61 @@
       );
     }
 
+    let smsMeterPeak = 0;
+
+    function updateSuspicionMeter(score, status, labelSuffix = "") {
+      const clamped = Math.max(0, Math.min(100, Number(score) || 0));
+      const fill = document.getElementById("meter-fill");
+      const label = document.getElementById("meter-label");
+      const level = status || (clamped >= 80 ? "scam" : clamped >= 55 ? "suspicious" : clamped >= 26 ? "caution" : "safe");
+      const colors = { safe: "#059669", caution: "#d97706", suspicious: "#ea580c", scam: "#dc2626" };
+      const names = { safe: "Safe", caution: "Caution", suspicious: "Suspicious", scam: "Scam" };
+
+      fill.style.width = `${Math.max(6, clamped)}%`;
+      fill.style.background = colors[level] || "#059669";
+      label.textContent = `${names[level] || "Checking"} (${clamped}%)${labelSuffix}`;
+      label.style.color = colors[level] || "#64748b";
+
+      document.querySelectorAll("#sms-scale .scale-step").forEach(el => {
+        const isMe = el.dataset.scale === level;
+        el.className = "scale-step" + (isMe ? ` active ${level}` : "");
+      });
+    }
+
     function resetSmsView(sender, text) {
+      smsMeterPeak = 0;
       document.getElementById("sms-banner").classList.add("hidden");
       document.getElementById("sms-view-sender").textContent = sender;
       document.getElementById("sms-view-text").textContent = text;
       const contact = findSavedContact(sender);
       const tag = document.getElementById("sms-contact-tag");
+      const knownEntities = ["dbs", "posb", "ocbc", "uob", "gov.sg", "singpass", "singpost", "citibank", "hsbc"];
       if (contact) {
         tag.textContent = `Saved • ${contact.relation}`;
         tag.className = "sms-contact-tag";
+      } else if (knownEntities.includes((sender || "").trim().toLowerCase())) {
+        tag.textContent = "Known entity";
+        tag.className = "sms-contact-tag";
       } else {
-        tag.textContent = "Unknown sender";
+        tag.textContent = "Unknown number";
         tag.className = "sms-contact-tag unknown";
       }
+      document.getElementById("meter-fill").style.width = "4%";
+      document.getElementById("meter-fill").style.background = "#94a3b8";
+      document.getElementById("meter-label").textContent = "Scanning layers...";
+      document.getElementById("meter-label").style.color = "#64748b";
       document.querySelectorAll("#sms-scale .scale-step").forEach(el => el.className = "scale-step");
-      ["patterns", "impersonation", "links"].forEach(k => {
+      ["impersonation", "patterns", "links"].forEach(k => {
         document.getElementById(`check-${k}`).className = "check-row";
         document.getElementById(`st-${k}`).textContent = "Checking...";
-        document.getElementById(`sm-${k}`).textContent = "Running check...";
+        document.getElementById(`sm-${k}`).textContent = "Running layer...";
       });
     }
 
     function applySmsTile(tile) {
       if (tile.tile === "verdict") {
         const status = tile.status || "caution";
-        document.querySelectorAll("#sms-scale .scale-step").forEach(el => {
-          const isMe = el.dataset.scale === status;
-          el.className = "scale-step" + (isMe ? ` active ${status}` : "");
-        });
+        updateSuspicionMeter(tile.risk_score, status);
         renderBanner("sms-banner", {
           level: status,
           headline: `${tile.level || status.toUpperCase()} — ${tile.headline || ""}`,
@@ -1352,6 +1412,12 @@
       row.className = `check-row ${tile.status || ""}`;
       document.getElementById(`st-${tile.tile}`).textContent = tile.status || "Done";
       document.getElementById(`sm-${tile.tile}`).textContent = tile.summary || "";
+
+      // Update live suspicion meter progressively through each layer
+      if (tile.status !== "skipped" && typeof tile.score === "number") {
+        smsMeterPeak = Math.max(smsMeterPeak, tile.score);
+        updateSuspicionMeter(smsMeterPeak, null, " • scanning");
+      }
     }
 
     async function playSmsScenario(id) {
@@ -1360,14 +1426,14 @@
       switchTab("sms");
       resetSmsView(sc.sender, sc.text);
       const tiles = sc.result.tiles;
-      // Stagger cached tiles smoothly so checks visibly animate without spending API credits
-      await new Promise(r => setTimeout(r, 200));
-      applySmsTile(tiles.patterns);
-      await new Promise(r => setTimeout(r, 180));
-      applySmsTile(tiles.impersonation);
-      await new Promise(r => setTimeout(r, 180));
-      applySmsTile(tiles.links);
+      // Stagger cached layers cleanly so the suspicion meter steps through every layer
       await new Promise(r => setTimeout(r, 220));
+      applySmsTile(tiles.impersonation);
+      await new Promise(r => setTimeout(r, 260));
+      applySmsTile(tiles.patterns);
+      await new Promise(r => setTimeout(r, 260));
+      applySmsTile(tiles.links);
+      await new Promise(r => setTimeout(r, 260));
       applySmsTile(tiles.verdict);
     }
 
